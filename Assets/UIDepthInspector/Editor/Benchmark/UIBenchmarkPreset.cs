@@ -18,6 +18,8 @@ namespace UIDepthInspector.Editor.Benchmark
         public string name;
         public int targetElementCount;
         public int canvasCount;
+        /// <summary>Each enabled kind, and each control, appears 1 to this many times.</summary>
+        public int maxCasesPerKind = 1;
         public bool injectGhostBlockers;
         public bool injectSpatialOverlaps;
         public bool injectMissingSprites;
@@ -64,6 +66,7 @@ namespace UIDepthInspector.Editor.Benchmark
                         name = "Deep Production UI",
                         targetElementCount = 60,
                         canvasCount = 2,
+                        maxCasesPerKind = 2,
                         injectGhostBlockers = false,
                         injectSpatialOverlaps = false,
                         injectMissingSprites = true,
@@ -77,6 +80,7 @@ namespace UIDepthInspector.Editor.Benchmark
                         name = "Chaotic Stress Test",
                         targetElementCount = 80,
                         canvasCount = 2,
+                        maxCasesPerKind = 2,
                         injectGhostBlockers = true,
                         injectSpatialOverlaps = true,
                         injectMissingSprites = true,

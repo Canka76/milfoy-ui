@@ -54,6 +54,30 @@ namespace UIDepthInspector.Tests.Editor
         }
 
         [Test]
+        public void ExportToCompactMarkdown_Header_ListsEveryCanvas()
+        {
+            var back = new GameObject("BackCanvas", typeof(RectTransform), typeof(Canvas));
+            var front = new GameObject("FrontCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                front.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                front.GetComponent<Canvas>().sortingOrder = 5;
+                back.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                foreach (var canvas in new[] { front, back, back })
+                    new GameObject("Image", typeof(RectTransform), typeof(Image)).transform.SetParent(canvas.transform, false);
+
+                var canvases = new[] { front.GetComponent<Canvas>(), back.GetComponent<Canvas>() };
+                string markdown = UIAIContextExporter.ExportToCompactMarkdown(UIRenderTreeCollector.Collect(canvases), canvases[0]);
+                StringAssert.Contains("**Canvases**: BackCanvas (ScreenSpaceOverlay), FrontCanvas (ScreenSpaceOverlay) |", markdown);
+            }
+            finally
+            {
+                Object.DestroyImmediate(back);
+                Object.DestroyImmediate(front);
+            }
+        }
+
+        [Test]
         public void ExportToCompactMarkdown_AnomaliesMode_OutputsOnlyAnomalousElements()
         {
             // Healthy element
@@ -369,8 +393,8 @@ namespace UIDepthInspector.Tests.Editor
             string md = File.ReadAllText(UIAIContextAutoExporter.ActiveContextMarkdown);
             string json = File.ReadAllText(UIAIContextAutoExporter.ActiveContextJson);
 
-            Assert.IsTrue(md.Contains("TestCanvas"));
-            Assert.IsTrue(md.Contains("GhostImage"));
+            // The header names one root canvas, which may belong to the open scene.
+            Assert.IsTrue(md.Contains("GhostImage (Image) [GHOST_BLOCKER]"));
             Assert.IsTrue(json.Contains("GhostImage"));
             Assert.IsTrue(json.Contains("GHOST_BLOCKER"));
         }

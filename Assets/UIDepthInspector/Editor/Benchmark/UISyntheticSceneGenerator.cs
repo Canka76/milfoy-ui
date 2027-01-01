@@ -1,421 +1,382 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.SceneManagement;
-#if UNITY_EDITOR
 using UnityEditor;
-#endif
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace UIDepthInspector.Editor.Benchmark
 {
+    /// <summary>
+    /// Builds a seeded uGUI scene. Positions are explicit, with no layout groups, so an overlay placed
+    /// on a button stays on it. Object names carry no information about injected changes.
+    /// </summary>
     public static class UISyntheticSceneGenerator
     {
-        public const string RootContainerName = "[Benchmark_Generated_UI]";
+        public const string RootContainerName = "GeneratedUIRoot";
 
-        static Sprite s_DefaultSprite;
-        static Font s_DefaultFont;
+        const int Columns = 8;
+        const int Rows = 9;
+        const float CellWidth = 1920f / Columns;
+        const float CellHeight = 1080f / Rows;
 
-        public static Sprite GetOrCreateDefaultSprite()
+        static readonly string[] s_Words =
         {
-            if (s_DefaultSprite == null)
-            {
-                var tex = Texture2D.whiteTexture;
-                s_DefaultSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
-                s_DefaultSprite.hideFlags = HideFlags.HideAndDontSave;
-            }
-            return s_DefaultSprite;
+            "Play", "Shop", "Quests", "Map", "Profile", "Inventory", "Settings", "Help", "Mail", "Friends", "Ranking", "Upgrade"
+        };
+
+        struct TargetButton
+        {
+            public GameObject Go;
+            public Text Label;
+            public Vector2 Position;
+            public Vector2 Size;
         }
 
-        public static Font GetOrCreateDefaultFont()
+        struct PendingCase
         {
-            if (s_DefaultFont == null)
-            {
-                s_DefaultFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                if (s_DefaultFont == null)
-                    s_DefaultFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-            }
-            return s_DefaultFont;
+            public BenchmarkCase Case;
+            public Transform Culprit;
+            public Transform Intended;
         }
 
-        /// <summary>
-        /// Clears and tears down all benchmark generated UI containers cleanly.
-        /// </summary>
         public static void ClearBenchmarkUI()
         {
             for (int s = 0; s < SceneManager.sceneCount; s++)
             {
                 var scene = SceneManager.GetSceneAt(s);
-                if (scene.isLoaded)
+                if (!scene.isLoaded) continue;
+                foreach (var root in scene.GetRootGameObjects())
                 {
-                    var roots = scene.GetRootGameObjects();
-                    for (int i = 0; i < roots.Length; i++)
-                    {
-                        if (roots[i] != null && roots[i].name == RootContainerName)
-                        {
-                            UnityEngine.Object.DestroyImmediate(roots[i]);
-                        }
-                    }
+                    if (root.name == RootContainerName)
+                        UnityEngine.Object.DestroyImmediate(root);
                 }
             }
-
-            GameObject root;
-            while ((root = GameObject.Find(RootContainerName)) != null)
-            {
-                UnityEngine.Object.DestroyImmediate(root);
-            }
-
-#if UNITY_EDITOR
-            var allObjects = Resources.FindObjectsOfTypeAll<GameObject>();
-            for (int i = 0; i < allObjects.Length; i++)
-            {
-                var go = allObjects[i];
-                if (go != null && go.name == RootContainerName && go.transform.parent == null)
-                {
-                    if (EditorUtility.IsPersistent(go)) continue;
-                    UnityEngine.Object.DestroyImmediate(go);
-                }
-            }
-#endif
         }
 
-        /// <summary>
-        /// Procedurally generates a deterministic uGUI hierarchy based on the preset configuration.
-        /// </summary>
         public static GameObject Generate(UIBenchmarkPresetConfig config, int seed, out UIBenchmarkGroundTruth groundTruth)
         {
             ClearBenchmarkUI();
-
-            if (config == null)
-                config = UIBenchmarkPreset.GetConfig(UIBenchmarkPresetType.CleanReference);
-
             var rng = new System.Random(seed);
 
             var root = new GameObject(RootContainerName);
+            new GameObject("EventSystem", typeof(EventSystem)).transform.SetParent(root.transform, false);
+            var canvas = CreateCanvas("Canvas_0", root.transform, 0);
+            var overlay = config.canvasCount > 1 ? CreateCanvas("Canvas_1", root.transform, 20) : canvas;
+
+            var kinds = PickKinds(config, rng);
+            int elements = Mathf.RoundToInt(config.targetElementCount * (0.8f + 0.4f * (float)rng.NextDouble()));
+            int buttonCount = Mathf.Max(kinds.Count + 2, elements / 4);
+
+            // One widget per cell: widgets never overlap unless a case makes them.
+            var cells = new List<int>(Columns * Rows);
+            for (int i = 0; i < Columns * Rows; i++) cells.Add(i);
+            Shuffle(cells, rng);
+            int nextCell = 0;
+
+            var groups = CreateGroups(canvas.transform, rng.Next(2, 6), rng);
+            var buttons = new List<TargetButton>(buttonCount);
+            for (int i = 0; i < buttonCount; i++)
+            {
+                var size = new Vector2(rng.Next(140, 201), rng.Next(50, 81));
+                var position = CellPosition(cells[nextCell++], rng);
+                buttons.Add(CreateButton(groups[rng.Next(groups.Count)], position, size, Pick(s_Words, rng), RandomColor(rng)));
+            }
+
+            int lowerExtras = rng.Next(3, 7), upperExtras = rng.Next(4, 8);
+            int extras = lowerExtras + upperExtras;
+            int labelCount = Mathf.Min(elements - buttonCount * 2 - extras, cells.Count - nextCell - kinds.Count - extras);
+            for (int i = 0; i < labelCount; i++)
+                CreateLabel(groups[rng.Next(groups.Count)], CellPosition(cells[nextCell++], rng), new Vector2(180, 40), Pick(s_Words, rng));
+
+            for (int i = 0; i < lowerExtras; i++)
+                AddOrdinaryWidget(groups[rng.Next(groups.Count)], CellPosition(cells[nextCell++], rng), rng);
+
+            // Everything below is drawn after the buttons it may cover.
+            var upper = CreateGroups(overlay.transform, rng.Next(1, 4), rng);
+            var pending = new List<PendingCase>(kinds.Count);
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                var button = buttons[i];
+                var parent = upper[rng.Next(upper.Count)];
+                pending.Add(AddCase(kinds[i], button, parent, CellPosition(cells[nextCell], rng), rng));
+                if (kinds[i] == CaseKind.MissingSprite) nextCell++;
+            }
+
+            for (int i = 0; i < upperExtras; i++)
+            {
+                var widget = AddOrdinaryWidget(upper[rng.Next(upper.Count)], CellPosition(cells[nextCell++], rng), rng);
+                widget.SetSiblingIndex(rng.Next(widget.parent.childCount));
+            }
+
+            AssignNeutralNames(root.transform, rng);
 
             groundTruth = new UIBenchmarkGroundTruth
             {
-                benchmarkId = $"BENCH_{config.presetType}_{seed}",
-                seed = seed,
                 preset = config.presetType.ToString(),
+                seed = seed,
+                unityVersion = Application.unityVersion,
                 generatedAt = DateTime.UtcNow.ToString("o"),
-                totalElements = 0,
-                totalAnomalies = 0,
-                anomalies = new List<InjectedAnomalyEntry>()
+                totalElements = root.GetComponentsInChildren<RectTransform>(true).Length
             };
-
-            int canvasCount = Mathf.Max(1, config.canvasCount);
-
-            // Primary Canvas
-            var mainCanvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
-            mainCanvasGo.transform.SetParent(root.transform, false);
-            var mainCanvas = mainCanvasGo.GetComponent<Canvas>();
-            mainCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            mainCanvas.sortingOrder = 0;
-            var mainRt = mainCanvasGo.GetComponent<RectTransform>();
-            mainRt.sizeDelta = new Vector2(1920, 1080);
-
-            // Keep reference to buttons for anomaly injection targets
-            GameObject settingsBtnGo = null;
-            GameObject helpBtnGo = null;
-            GameObject homeBtnGo = null;
-            GameObject firstCardBtnGo = null;
-
-            // 1. HUD_TopBar
-            var hudGo = CreatePanel("HUD_TopBar", mainCanvasGo.transform, new Vector2(1920, 70), new Vector2(0, 505), new Color(0.15f, 0.15f, 0.18f, 1f), raycastTarget: false);
-            var hudLayout = hudGo.AddComponent<HorizontalLayoutGroup>();
-            hudLayout.childControlWidth = false;
-            hudLayout.childControlHeight = false;
-            hudLayout.childForceExpandWidth = false;
-            hudLayout.childForceExpandHeight = false;
-            hudLayout.spacing = 15;
-            hudLayout.padding = new RectOffset(20, 20, 10, 10);
-
-            CreateLabel("HUD_Title", hudGo.transform, new Vector2(300, 45), Vector2.zero, "Milfoy Benchmark UI", 18, raycastTarget: false);
-            settingsBtnGo = CreateButton("Button_Settings", hudGo.transform, new Vector2(120, 45), Vector2.zero, "Settings", new Color(0.25f, 0.45f, 0.75f, 1f));
-            helpBtnGo = CreateButton("Button_Help", hudGo.transform, new Vector2(100, 45), Vector2.zero, "Help", new Color(0.25f, 0.45f, 0.75f, 1f));
-
-            // 2. Action_BottomBar
-            var bottomGo = CreatePanel("Action_BottomBar", mainCanvasGo.transform, new Vector2(1920, 80), new Vector2(0, -500), new Color(0.12f, 0.12f, 0.14f, 1f), raycastTarget: false);
-            var bottomLayout = bottomGo.AddComponent<HorizontalLayoutGroup>();
-            bottomLayout.childControlWidth = false;
-            bottomLayout.childControlHeight = false;
-            bottomLayout.childForceExpandWidth = false;
-            bottomLayout.childForceExpandHeight = false;
-            bottomLayout.spacing = 20;
-            bottomLayout.padding = new RectOffset(30, 30, 12, 12);
-
-            homeBtnGo = CreateButton("Button_Home", bottomGo.transform, new Vector2(130, 50), Vector2.zero, "Home", new Color(0.28f, 0.58f, 0.35f, 1f));
-            CreateButton("Button_Inventory", bottomGo.transform, new Vector2(130, 50), Vector2.zero, "Inventory", new Color(0.28f, 0.58f, 0.35f, 1f));
-            CreateButton("Button_Shop", bottomGo.transform, new Vector2(130, 50), Vector2.zero, "Shop", new Color(0.28f, 0.58f, 0.35f, 1f));
-            CreateButton("Button_Profile", bottomGo.transform, new Vector2(130, 50), Vector2.zero, "Profile", new Color(0.28f, 0.58f, 0.35f, 1f));
-
-            // 3. Content_Panel
-            var contentGo = CreatePanel("Content_Panel", mainCanvasGo.transform, new Vector2(1400, 650), new Vector2(0, 10), new Color(0.18f, 0.18f, 0.22f, 0.95f), raycastTarget: false);
-            var contentLayout = contentGo.AddComponent<VerticalLayoutGroup>();
-            contentLayout.childControlWidth = false;
-            contentLayout.childControlHeight = false;
-            contentLayout.childForceExpandWidth = false;
-            contentLayout.childForceExpandHeight = false;
-            contentLayout.spacing = 15;
-            contentLayout.padding = new RectOffset(25, 25, 20, 20);
-
-            // Procedurally determine card count and variations using rng
-            int currentBaseElements = 14;
-            int remainingElements = Mathf.Max(6, config.targetElementCount - currentBaseElements);
-            int baseCards = Mathf.Clamp(remainingElements / 5, 1, 10);
-            int cardCount = baseCards + rng.Next(-1, 2); // Seed-driven variation (+/- 1 card)
-            cardCount = Mathf.Clamp(cardCount, 1, 12);
-            for (int i = 0; i < cardCount; i++)
+            for (int i = 0; i < pending.Count; i++)
             {
-                var cardGo = CreatePanel($"Card_{i}", contentGo.transform, new Vector2(1350, 75), Vector2.zero, new Color(0.22f, 0.22f, 0.28f, 1f), raycastTarget: false);
-                var cardLayout = cardGo.AddComponent<HorizontalLayoutGroup>();
-                cardLayout.childControlWidth = false;
-                cardLayout.childControlHeight = false;
-                cardLayout.childForceExpandWidth = false;
-                cardLayout.childForceExpandHeight = false;
-                cardLayout.spacing = 15;
-                cardLayout.padding = new RectOffset(15, 15, 12, 12);
-
-                CreateLabel($"Card_{i}_Title", cardGo.transform, new Vector2(300, 45), Vector2.zero, $"Inspection Target #{i + 1}", 16, raycastTarget: false);
-                var actBtn = CreateButton($"Button_Action_{i}", cardGo.transform, new Vector2(130, 45), Vector2.zero, "Inspect", new Color(0.4f, 0.35f, 0.65f, 1f));
-                if (firstCardBtnGo == null)
-                    firstCardBtnGo = actBtn;
+                var c = pending[i].Case;
+                c.caseId = $"case_{i + 1:D2}";
+                c.culpritPath = GetPath(pending[i].Culprit);
+                c.intendedPath = GetPath(pending[i].Intended);
+                groundTruth.cases.Add(c);
             }
 
-            // Secondary Canvas (if configured)
-            GameObject overlayCanvasGo = null;
-            if (canvasCount > 1)
-            {
-                overlayCanvasGo = new GameObject("Canvas_Overlay", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
-                overlayCanvasGo.transform.SetParent(root.transform, false);
-                var overlayCanvas = overlayCanvasGo.GetComponent<Canvas>();
-                overlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                overlayCanvas.sortingOrder = 20;
-                var overlayRt = overlayCanvasGo.GetComponent<RectTransform>();
-                overlayRt.sizeDelta = new Vector2(1920, 1080);
-
-                var modalGo = CreatePanel("Modal_Popup", overlayCanvasGo.transform, new Vector2(600, 360), Vector2.zero, new Color(0.25f, 0.25f, 0.3f, 1f), raycastTarget: false);
-                CreateLabel("Modal_Title", modalGo.transform, new Vector2(500, 50), new Vector2(0, 130), "Production Notice", 18, raycastTarget: false);
-                CreateButton("Button_ModalConfirm", modalGo.transform, new Vector2(140, 45), new Vector2(-90, -120), "Acknowledge", new Color(0.3f, 0.6f, 0.4f, 1f));
-                CreateButton("Button_ModalClose", modalGo.transform, new Vector2(140, 45), new Vector2(90, -120), "Dismiss", new Color(0.6f, 0.3f, 0.3f, 1f));
-            }
-
-            // ================== ANOMALY INJECTION ==================
-
-            // 1. Ghost Blocker
-            if (config.injectGhostBlockers && settingsBtnGo != null)
-            {
-                var ghostGo = new GameObject("Ghost_Blocker", typeof(RectTransform), typeof(Image));
-                ghostGo.transform.SetParent(hudGo.transform, false);
-                var gRt = ghostGo.GetComponent<RectTransform>();
-                var targetRt = settingsBtnGo.GetComponent<RectTransform>();
-                gRt.sizeDelta = targetRt.sizeDelta;
-                gRt.anchoredPosition = targetRt.anchoredPosition;
-
-                var gImg = ghostGo.GetComponent<Image>();
-                gImg.sprite = GetOrCreateDefaultSprite();
-                gImg.color = new Color(1f, 1f, 1f, 0f); // Completely invisible
-                gImg.raycastTarget = true; // Still intercepts raycasts!
-
-                groundTruth.anomalies.Add(new InjectedAnomalyEntry
-                {
-                    anomalyId = $"ANO_{groundTruth.anomalies.Count + 1:D3}",
-                    type = "ANOMALY_GHOST_BLOCKER",
-                    targetPath = GetHierarchyPath(ghostGo.transform, root.transform),
-                    component = "Image",
-                    property = "raycastTarget",
-                    injectedValue = "true",
-                    expectedValue = "false",
-                    affectedTarget = GetHierarchyPath(settingsBtnGo.transform, root.transform)
-                });
-            }
-
-            // 2. Spatial Overlap Blocker
-            if (config.injectSpatialOverlaps && homeBtnGo != null)
-            {
-                Transform parentTransform = overlayCanvasGo != null ? overlayCanvasGo.transform : mainCanvasGo.transform;
-                var overlapGo = new GameObject("Overlap_Blocker", typeof(RectTransform), typeof(Image));
-                overlapGo.transform.SetParent(parentTransform, false);
-
-                var oRt = overlapGo.GetComponent<RectTransform>();
-                var homeRt = homeBtnGo.GetComponent<RectTransform>();
-                oRt.sizeDelta = new Vector2(homeRt.sizeDelta.x + 20, homeRt.sizeDelta.y + 20);
-                oRt.position = homeRt.position; // Align world positions
-
-                var oImg = overlapGo.GetComponent<Image>();
-                oImg.sprite = GetOrCreateDefaultSprite();
-                oImg.color = new Color(0.1f, 0.1f, 0.1f, 0.5f); // Visible semi-transparent blocker
-                oImg.raycastTarget = true;
-
-                groundTruth.anomalies.Add(new InjectedAnomalyEntry
-                {
-                    anomalyId = $"ANO_{groundTruth.anomalies.Count + 1:D3}",
-                    type = "ANOMALY_SPATIAL_OVERLAP",
-                    targetPath = GetHierarchyPath(overlapGo.transform, root.transform),
-                    component = "Image",
-                    property = "raycastTarget",
-                    injectedValue = "true",
-                    expectedValue = "false",
-                    affectedTarget = GetHierarchyPath(homeBtnGo.transform, root.transform)
-                });
-            }
-
-            // 3. Missing Sprite / Zero-Size Rect
-            if (config.injectMissingSprites)
-            {
-                var missingGo = new GameObject("Missing_Sprite_Icon", typeof(RectTransform), typeof(Image));
-                missingGo.transform.SetParent(contentGo.transform, false);
-                var mRt = missingGo.GetComponent<RectTransform>();
-                mRt.sizeDelta = new Vector2(40, 40);
-
-                var mImg = missingGo.GetComponent<Image>();
-                mImg.sprite = null; // Missing sprite!
-                mImg.color = Color.white;
-                mImg.raycastTarget = true;
-
-                groundTruth.anomalies.Add(new InjectedAnomalyEntry
-                {
-                    anomalyId = $"ANO_{groundTruth.anomalies.Count + 1:D3}",
-                    type = "ANOMALY_MISSING_SPRITE",
-                    targetPath = GetHierarchyPath(missingGo.transform, root.transform),
-                    component = "Image",
-                    property = "sprite",
-                    injectedValue = "null",
-                    expectedValue = "assigned",
-                    affectedTarget = ""
-                });
-            }
-
-            // 4. Nested Label Raycast Trap
-            if (config.injectNestedLabelRaycasts && helpBtnGo != null)
-            {
-                var labelText = helpBtnGo.GetComponentInChildren<Text>();
-                if (labelText != null)
-                {
-                    labelText.raycastTarget = true; // Redundant nested label interceptor!
-
-                    groundTruth.anomalies.Add(new InjectedAnomalyEntry
-                    {
-                        anomalyId = $"ANO_{groundTruth.anomalies.Count + 1:D3}",
-                        type = "ANOMALY_NESTED_LABEL_RAYCAST",
-                        targetPath = GetHierarchyPath(labelText.transform, root.transform),
-                        component = "Text",
-                        property = "raycastTarget",
-                        injectedValue = "true",
-                        expectedValue = "false",
-                        affectedTarget = GetHierarchyPath(helpBtnGo.transform, root.transform)
-                    });
-                }
-            }
-
-            // 5. CanvasGroup Trap
-            if (config.injectCanvasGroupTraps)
-            {
-                var trapGo = new GameObject("CanvasGroup_Trap", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
-                trapGo.transform.SetParent(contentGo.transform, false);
-                var trapRt = trapGo.GetComponent<RectTransform>();
-                trapRt.sizeDelta = new Vector2(200, 60);
-
-                var trapImg = trapGo.GetComponent<Image>();
-                trapImg.sprite = GetOrCreateDefaultSprite();
-                trapImg.color = Color.white;
-                trapImg.raycastTarget = true;
-
-                var cg = trapGo.GetComponent<CanvasGroup>();
-                cg.alpha = 0f; // Completely invisible container
-                cg.blocksRaycasts = true; // But still intercepts input!
-
-                var trappedBtn = CreateButton("Button_Trapped", trapGo.transform, new Vector2(130, 45), Vector2.zero, "Hidden Trap", Color.gray);
-                groundTruth.anomalies.Add(new InjectedAnomalyEntry
-                {
-                    anomalyId = $"ANO_{groundTruth.anomalies.Count + 1:D3}",
-                    type = "ANOMALY_CANVASGROUP_TRAP",
-                    targetPath = GetHierarchyPath(trapGo.transform, root.transform),
-                    component = "CanvasGroup",
-                    property = "blocksRaycasts",
-                    injectedValue = "true",
-                    expectedValue = "false",
-                    affectedTarget = GetHierarchyPath(trappedBtn.transform, root.transform)
-                });
-            }
-
-            // Finalize ground truth stats
-            groundTruth.totalAnomalies = groundTruth.anomalies.Count;
-            groundTruth.totalElements = root.GetComponentsInChildren<RectTransform>(true).Length;
-
+            Canvas.ForceUpdateCanvases();
             return root;
         }
 
-        public static string GetHierarchyPath(Transform t, Transform stopAt)
+        /// <summary>Full path including the scene root, as the exporter writes it.</summary>
+        public static string GetPath(Transform t) => Export.UIAIContextExporter.GetFullPath(t);
+
+        /// <summary>Resolves a path from <see cref="GetPath"/>, including inactive objects.</summary>
+        public static Transform Resolve(Transform root, string path)
         {
-            if (t == null || t == stopAt) return "";
-            string path = t.name;
-            Transform curr = t.parent;
-            while (curr != null && curr != stopAt)
+            return path.StartsWith(root.name + "/", StringComparison.Ordinal) ? root.Find(path.Substring(root.name.Length + 1)) : null;
+        }
+
+        public static Sprite BuiltinSprite() => AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+
+        static List<string> PickKinds(UIBenchmarkPresetConfig config, System.Random rng)
+        {
+            var kinds = new List<string>();
+            void Add(bool enabled, string kind)
             {
-                path = curr.name + "/" + path;
-                curr = curr.parent;
+                if (!enabled) return;
+                int count = rng.Next(1, config.maxCasesPerKind + 1);
+                for (int i = 0; i < count; i++) kinds.Add(kind);
             }
-            return path;
+
+            Add(config.injectGhostBlockers, CaseKind.GhostBlocker);
+            Add(config.injectSpatialOverlaps, CaseKind.Occlusion);
+            Add(config.injectCanvasGroupTraps, CaseKind.CanvasGroupBlock);
+            Add(config.injectMissingSprites, CaseKind.MissingSprite);
+            Add(config.injectNestedLabelRaycasts, CaseKind.NestedLabel);
+            // Look-alikes that are not defects appear in every scene, clean ones included.
+            Add(true, CaseKind.BenignOverlay);
+            Add(true, CaseKind.Modal);
+            Shuffle(kinds, rng);
+            return kinds;
         }
 
-        static GameObject CreatePanel(string name, Transform parent, Vector2 size, Vector2 anchoredPos, Color color, bool raycastTarget = false)
+        /// <summary>
+        /// Widgets in empty cells that resemble the injected objects but cover nothing. Without them, any
+        /// click-receiving image that is not a button would be a defect.
+        /// </summary>
+        static Transform AddOrdinaryWidget(Transform parent, Vector2 position, System.Random rng)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var size = new Vector2(rng.Next(60, 201), rng.Next(40, 81));
+            switch (rng.Next(5))
+            {
+                case 0:
+                    return CreateButton(parent, position, size, Pick(s_Words, rng), RandomColor(rng)).Go.transform;
+                case 1:
+                    return CreateImage(parent, position, size, new Color(1f, 1f, 1f, 0f), true).transform;
+                case 2:
+                {
+                    var hidden = CreateImage(parent, position, size, RandomColor(rng), true);
+                    hidden.gameObject.AddComponent<CanvasGroup>().alpha = 0f;
+                    return hidden.transform;
+                }
+                case 3:
+                {
+                    var panel = CreateImage(parent, position, size, RandomColor(rng), true);
+                    CreateLabel(panel.transform, Vector2.zero, size, Pick(s_Words, rng));
+                    return panel.transform;
+                }
+                default:
+                    return CreateImage(parent, position, size, RandomColor(rng), true).transform;
+            }
+        }
+
+        static PendingCase AddCase(string kind, TargetButton target, Transform parent, Vector2 freePosition, System.Random rng)
+        {
+            var result = new PendingCase
+            {
+                Case = new BenchmarkCase { kind = kind, component = "Image", property = "raycastTarget", injectedValue = "true", cleanValue = "false" },
+                Intended = target.Go.transform
+            };
+            var cover = target.Size + new Vector2(rng.Next(4, 21), rng.Next(4, 21));
+
+            switch (kind)
+            {
+                case CaseKind.GhostBlocker:
+                    result.Culprit = CreateImage(parent, target.Position, cover, new Color(1f, 1f, 1f, 0f), true).transform;
+                    break;
+
+                case CaseKind.Occlusion:
+                {
+                    // Covers 60% of the width, leaving a strip where the button should still respond.
+                    float width = target.Size.x * 0.6f;
+                    float side = rng.Next(2) == 0 ? -1f : 1f;
+                    var position = target.Position + new Vector2(side * (target.Size.x - width) * 0.5f, 0f);
+                    result.Culprit = CreateImage(parent, position, new Vector2(width, cover.y), RandomColor(rng), true).transform;
+                    result.Case.hasOutsidePoint = true;
+                    break;
+                }
+
+                case CaseKind.CanvasGroupBlock:
+                {
+                    var go = CreateImage(parent, target.Position, cover, RandomColor(rng), true).gameObject;
+                    go.AddComponent<CanvasGroup>().alpha = 0f;
+                    result.Culprit = go.transform;
+                    result.Case.component = "CanvasGroup";
+                    result.Case.property = "blocksRaycasts";
+                    break;
+                }
+
+                case CaseKind.MissingSprite:
+                {
+                    var image = CreateImage(parent, freePosition, new Vector2(60, 60), Color.white, true);
+                    image.sprite = null;
+                    result.Culprit = image.transform;
+                    result.Case.property = "sprite";
+                    result.Case.injectedValue = "null";
+                    result.Case.cleanValue = "assigned";
+                    break;
+                }
+
+                case CaseKind.NestedLabel:
+                    target.Label.raycastTarget = true;
+                    result.Culprit = target.Label.transform;
+                    result.Case.component = "Text";
+                    break;
+
+                case CaseKind.BenignOverlay:
+                    result.Culprit = CreateImage(parent, target.Position, cover, WithAlpha(RandomColor(rng), 0.3f), false).transform;
+                    result.Case.injectedValue = "false";
+                    break;
+
+                case CaseKind.Modal:
+                {
+                    var backdrop = CreateImage(parent, target.Position, new Vector2(236, 116), new Color(0f, 0f, 0f, 0.6f), true);
+                    CreateLabel(backdrop.transform, new Vector2(0, 35), new Vector2(200, 30), "Confirm purchase?");
+                    CreateButton(backdrop.transform, new Vector2(0, -35), new Vector2(90, 30), "OK", RandomColor(rng));
+                    result.Culprit = backdrop.transform;
+                    result.Case.intentional = true;
+                    break;
+                }
+            }
+            return result;
+        }
+
+        static GameObject CreateCanvas(string name, Transform parent, int sortingOrder)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.sizeDelta = size;
-            rt.anchoredPosition = anchoredPos;
-            var img = go.GetComponent<Image>();
-            img.sprite = GetOrCreateDefaultSprite();
-            img.color = color;
-            img.raycastTarget = raycastTarget;
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = sortingOrder;
+            // Expand keeps the 1920x1080 reference area on screen at any Game view size.
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             return go;
         }
 
-        static GameObject CreateButton(string name, Transform parent, Vector2 size, Vector2 anchoredPos, string labelText, Color btnColor, bool labelRaycast = false)
+        /// <summary>Randomly nested full-size containers, so depth varies without moving widgets.</summary>
+        static List<Transform> CreateGroups(Transform canvas, int count, System.Random rng)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.sizeDelta = size;
-            rt.anchoredPosition = anchoredPos;
-            var img = go.GetComponent<Image>();
-            img.sprite = GetOrCreateDefaultSprite();
-            img.color = btnColor;
-            img.raycastTarget = true;
-
-            var labelGo = new GameObject(name + "_Label", typeof(RectTransform), typeof(Text));
-            labelGo.transform.SetParent(go.transform, false);
-            var labelRt = labelGo.GetComponent<RectTransform>();
-            labelRt.sizeDelta = size;
-            labelRt.anchoredPosition = Vector2.zero;
-            var txt = labelGo.GetComponent<Text>();
-            txt.font = GetOrCreateDefaultFont();
-            txt.text = labelText;
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.color = Color.white;
-            txt.raycastTarget = labelRaycast;
-
-            return go;
+            var groups = new List<Transform>(count);
+            for (int i = 0; i < count; i++)
+            {
+                var parent = groups.Count == 0 || rng.Next(3) == 0 ? canvas : groups[rng.Next(groups.Count)];
+                var rt = CreateRect(parent, Vector2.zero, Vector2.zero);
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                groups.Add(rt);
+            }
+            return groups;
         }
 
-        static GameObject CreateLabel(string name, Transform parent, Vector2 size, Vector2 anchoredPos, string content, int fontSize = 14, bool raycastTarget = false)
+        static RectTransform CreateRect(Transform parent, Vector2 position, Vector2 size)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
+            var rt = new GameObject("Item", typeof(RectTransform)).GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
             rt.sizeDelta = size;
-            rt.anchoredPosition = anchoredPos;
-            var txt = go.GetComponent<Text>();
-            txt.font = GetOrCreateDefaultFont();
-            txt.text = content;
-            txt.fontSize = fontSize;
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.color = Color.white;
-            txt.raycastTarget = raycastTarget;
-            return go;
+            rt.anchoredPosition = position;
+            return rt;
+        }
+
+        static Image CreateImage(Transform parent, Vector2 position, Vector2 size, Color color, bool raycastTarget)
+        {
+            var image = CreateRect(parent, position, size).gameObject.AddComponent<Image>();
+            image.sprite = BuiltinSprite();
+            image.color = color;
+            image.raycastTarget = raycastTarget;
+            return image;
+        }
+
+        static Text CreateLabel(Transform parent, Vector2 position, Vector2 size, string content)
+        {
+            var text = CreateRect(parent, position, size).gameObject.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.text = content;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        static TargetButton CreateButton(Transform parent, Vector2 position, Vector2 size, string content, Color color)
+        {
+            var image = CreateImage(parent, position, size, color, true);
+            image.gameObject.AddComponent<Button>();
+            return new TargetButton
+            {
+                Go = image.gameObject,
+                Label = CreateLabel(image.transform, Vector2.zero, size, content),
+                Position = position,
+                Size = size
+            };
+        }
+
+        static void AssignNeutralNames(Transform root, System.Random rng)
+        {
+            var items = new List<Transform>();
+            foreach (var rt in root.GetComponentsInChildren<RectTransform>(true))
+            {
+                if (!rt.TryGetComponent<Canvas>(out _)) items.Add(rt);
+            }
+            var numbers = new List<int>(items.Count);
+            for (int i = 0; i < items.Count; i++) numbers.Add(i);
+            Shuffle(numbers, rng);
+            for (int i = 0; i < items.Count; i++) items[i].name = $"Item_{numbers[i]:D3}";
+        }
+
+        static Vector2 CellPosition(int cell, System.Random rng)
+        {
+            float x = (cell % Columns + 0.5f) * CellWidth - 960f + rng.Next(-10, 11);
+            float y = (cell / Columns + 0.5f) * CellHeight - 540f + rng.Next(-10, 11);
+            return new Vector2(x, y);
+        }
+
+        static Color RandomColor(System.Random rng) =>
+            new Color(0.2f + 0.6f * (float)rng.NextDouble(), 0.2f + 0.6f * (float)rng.NextDouble(), 0.2f + 0.6f * (float)rng.NextDouble(), 1f);
+
+        static Color WithAlpha(Color color, float alpha)
+        {
+            color.a = alpha;
+            return color;
+        }
+
+        static string Pick(string[] values, System.Random rng) => values[rng.Next(values.Length)];
+
+        static void Shuffle<T>(List<T> list, System.Random rng)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
+            }
         }
     }
 }

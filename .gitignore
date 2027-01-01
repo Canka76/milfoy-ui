@@ -10,6 +10,8 @@
 # Milfoy passive diagnostic cache (local editor artifacts)
 .milfoy/
 BenchmarkTrials/
+Assets/MilfoyBenchmarkTemp*
+__pycache__/
 
 # IDE
 .idea/

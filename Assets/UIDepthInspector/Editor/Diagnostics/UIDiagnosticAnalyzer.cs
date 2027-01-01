@@ -63,7 +63,7 @@ namespace UIDepthInspector.Editor.Diagnostics
                     isGhost = true;
 
                 // CanvasGroup making it transparent while still blocking
-                if (entry.EffectiveAlpha <= 0f && entry.BlocksRaycasts)
+                if (entry.GroupAlpha <= 0f && entry.BlocksRaycasts)
                     flags |= DiagnosticFlags.GroupTransparent;
 
                 if (isGhost)

@@ -34,7 +34,7 @@ Whenever you save a scene in Unity, Milfoy writes hierarchy bounds, raycast bloc
 
 ## 🧪 Benchmark Status
 
-Earlier versions of this page reported token, time and accuracy gains. Those figures were simulated and have been withdrawn. No measured results have been published yet. See [the withdrawal notice](https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md).
+Earlier versions of this page reported token, time and accuracy gains. Those figures were simulated and have been withdrawn. The replacement benchmark verifies defects with replayed clicks and records real agent runs; it has no published results yet. See [the benchmark protocol](https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md).
 
 ---
 
@@ -63,9 +63,9 @@ Earlier versions of this page reported token, time and accuracy gains. Those fig
 - Selecting an item in any view automatically updates the selection across all views in real time.
 
 ### 🧪 5. UI Benchmark Lab (`Tools > Milfoy > Benchmark Lab`)
-- **Procedural UI Generator**: Programmatically generates realistic uGUI hierarchies with deterministic seeds.
-- **5 Anomaly Injections**: Procedurally injects Ghost Blockers, Spatial Overlaps, Missing Sprites, Nested Raycasts, and CanvasGroup Traps.
-- **Trial Scorer**: `tools/run_benchmark_trial.ps1` scores recorded agent runs. It does not run agents.
+- **Seeded UI Generator**: Builds varied uGUI scenes with neutral object names, injected changes, and harmless look-alikes.
+- **Click-Verified Labels**: Replays each button click before a change, with it, and after it is undone.
+- **Agent Trials**: `tools/benchmark/` runs real agents on three matched inputs and scores them.
 
 ---
 
@@ -129,12 +129,11 @@ Unity.exe -batchmode -quit -projectPath . \
   -dumpMode anomalies \
   -dumpOutput "ui-context.md"
 
-# Generate procedural benchmark scene
-Unity.exe -batchmode -quit -projectPath . \
+# Generate click-verified benchmark scenes (no -quit: the editor enters Play Mode, then exits)
+Unity.exe -batchmode -projectPath . \
   -executeMethod UIDepthInspector.Editor.Export.UIDepthInspectorCLI.GenerateBenchmark \
-  -benchmarkPreset ChaoticStress \
-  -benchmarkSeed 400 \
-  -benchmarkOutDir "BenchmarkTrials/Run_Chaos_400"
+  -benchmarkPreset ChaoticStress -benchmarkSeed 1 -benchmarkSeedCount 10 \
+  -benchmarkOutDir "BenchmarkTrials/scenes"
 ```
 
 ---

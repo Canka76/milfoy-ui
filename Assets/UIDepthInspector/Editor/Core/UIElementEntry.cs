@@ -46,6 +46,8 @@ namespace UIDepthInspector.Editor.Core
         public bool IsActive;
         public bool RaycastTarget;
         public float EffectiveAlpha;
+        /// <summary>Product of CanvasGroup alphas on and above the element.</summary>
+        public float GroupAlpha;
         public bool BlocksRaycasts;
         public Rect WorldRect;
         public RenderMode CanvasRenderMode;

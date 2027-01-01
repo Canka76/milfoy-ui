@@ -76,12 +76,9 @@ namespace UIDepthInspector.Editor.Export
                 return "# UI Diagnostic Report\n*No UI elements detected in hierarchy.*";
 
             var sb = new StringBuilder(1024);
-            string canvasName = rootCanvas != null ? rootCanvas.name : "Canvas";
-            string renderMode = rootCanvas != null ? rootCanvas.renderMode.ToString() : "Unknown";
-
             sb.AppendLine("# UI Depth Inspector - AI Diagnostic Report");
-            sb.AppendFormat("**Canvas**: {0} ({1}) | **Total Elements**: {2} | **Draw Range**: [0..{3}]\n\n",
-                canvasName, renderMode, entries.Count, Mathf.Max(0, entries.Count - 1));
+            sb.AppendFormat("**Canvases**: {0} | **Total Elements**: {1} | **Draw Range**: [0..{2}]\n\n",
+                FormatCanvases(entries), entries.Count, entries.Count - 1);
 
             Transform rootTransform = rootCanvas != null ? rootCanvas.transform : null;
 
@@ -229,6 +226,19 @@ namespace UIDepthInspector.Editor.Export
             }
 
             return sb.ToString();
+        }
+
+        /// <summary>Every canvas that draws an element, back to front.</summary>
+        static string FormatCanvases(IReadOnlyList<UIElementEntry> entries)
+        {
+            var seen = new HashSet<int>();
+            var names = new List<string>();
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (seen.Add(entries[i].RootCanvasId))
+                    names.Add($"{entries[i].RootCanvasName} ({entries[i].CanvasRenderMode})");
+            }
+            return string.Join(", ", names);
         }
 
         public static string ExportToJson(IReadOnlyList<UIElementEntry> entries, Canvas rootCanvas, bool prettyPrint)
