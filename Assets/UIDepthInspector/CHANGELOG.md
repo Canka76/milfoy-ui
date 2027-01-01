@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0](https://github.com/Canka76/milfoy-ui/compare/v0.2.1...v0.3.0) (2027-01-01)
+
+
+### Features
+
+* **benchmark:** verify labels by click and run real agents ([88f0650](https://github.com/Canka76/milfoy-ui/commit/88f0650830f3e0d88e79ef6567bb6b9dd97ffec8))
+* **export:** list every canvas in the report header ([041d3bf](https://github.com/Canka76/milfoy-ui/commit/041d3bf6f873a750c4805141e5bb6b9484f16026))
+
+
+### Bug Fixes
+
+* **benchmark:** withdraw simulated results ([e8c3275](https://github.com/Canka76/milfoy-ui/commit/e8c327539a0897a6623f2d2a0bcd5c81a95e2a1e))
+* **diagnostics:** correct scaled rects and group transparency ([e4af453](https://github.com/Canka76/milfoy-ui/commit/e4af453aa1c1976b0de36de700aa94b9104e0b36))
+
 ## [0.2.1](https://github.com/Canka76/milfoy-ui/compare/v0.2.0...v0.2.1) (2026-10-27)
 
 
