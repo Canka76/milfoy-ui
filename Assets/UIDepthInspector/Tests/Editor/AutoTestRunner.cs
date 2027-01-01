@@ -35,6 +35,7 @@ namespace UIDepthInspector.Editor.Tests
             RunTest("Analyze_SpatialOcclusion_SetsOcclusionBlockerAndPopulatesPairs", Test_SpatialOcclusion, ref passed, ref failed);
             RunTest("Analyze_NestedLabelRaycast_SetsNestedLabelRaycastFlag", Test_NestedLabelRaycast, ref passed, ref failed);
             RunTest("Exporter_Markdown_AnomaliesMode_OutputsOnlyAnomaliesAndSpatialBlocks", Test_ExporterMarkdownAnomalies, ref passed, ref failed);
+            RunTest("ExportToCompactMarkdown_Header_ListsEveryCanvas", new UIDepthInspector.Tests.Editor.UIAIContextExporterTests().ExportToCompactMarkdown_Header_ListsEveryCanvas, ref passed, ref failed);
             RunTest("Exporter_Json_AnomaliesMode_IncludesStructuredFixActions", Test_ExporterJsonAnomalies, ref passed, ref failed);
             RunTest("CLI_ParseExportMode_CorrectlyResolvesAllModesAndDefaults", Test_CLI_ParseExportMode, ref passed, ref failed);
             RunTest("AutoExporter_ExportActiveContext_GeneratesAnomaliesContextFiles", Test_AutoExporter, ref passed, ref failed);
