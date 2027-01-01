@@ -1,9 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
-using UIDepthInspector.Editor.Export;
 
 namespace UIDepthInspector.Editor.Benchmark
 {
@@ -27,7 +25,6 @@ namespace UIDepthInspector.Editor.Benchmark
         [SerializeField] bool _injectNestedRaycasts = true;
         [SerializeField] bool _injectCanvasGroupTraps = false;
 
-        [SerializeField] string _lastGeneratedJson = "";
         [SerializeField] string _statusMessage = "Ready. Configure parameters and generate a synthetic benchmark.";
         [SerializeField] MessageType _statusType = MessageType.Info;
 
@@ -92,7 +89,7 @@ namespace UIDepthInspector.Editor.Benchmark
                     alignment = TextAnchor.MiddleLeft
                 };
                 EditorGUILayout.LabelField("Milfoy UI Benchmark Lab", titleStyle);
-                EditorGUILayout.LabelField("Procedural uGUI synthetic scene generator & dual-agent evaluation testbed.", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField("Procedural uGUI synthetic scene generator with click-verified labels.", EditorStyles.miniLabel);
             }
         }
 
@@ -110,7 +107,7 @@ namespace UIDepthInspector.Editor.Benchmark
 
         void DrawConfigurationSection()
         {
-            EditorGUILayout.LabelField("Simulation Parameters", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Scene Parameters", EditorStyles.boldLabel);
 
             // Seed & Randomize
             using (new EditorGUILayout.HorizontalScope())
@@ -134,7 +131,7 @@ namespace UIDepthInspector.Editor.Benchmark
             }
 
             // Anomaly checkboxes
-            _showAnomaliesFoldout = EditorGUILayout.Foldout(_showAnomaliesFoldout, "Injected Anomaly Categories", true);
+            _showAnomaliesFoldout = EditorGUILayout.Foldout(_showAnomaliesFoldout, "Injected Cases", true);
             if (_showAnomaliesFoldout)
             {
                 EditorGUI.indentLevel++;
@@ -157,7 +154,7 @@ namespace UIDepthInspector.Editor.Benchmark
                     _injectNestedRaycasts);
 
                 _injectCanvasGroupTraps = EditorGUILayout.Toggle(
-                    new GUIContent("CanvasGroup Traps", "CanvasGroups with blocksRaycasts=false or alpha=0 disabling interaction."),
+                    new GUIContent("CanvasGroup Traps", "CanvasGroups with alpha=0 that still block raycasts."),
                     _injectCanvasGroupTraps);
 
                 if (EditorGUI.EndChangeCheck())
@@ -175,7 +172,7 @@ namespace UIDepthInspector.Editor.Benchmark
             // Generate Button
             var oldColor = GUI.backgroundColor;
             GUI.backgroundColor = new Color(0.35f, 0.75f, 1f, 1f);
-            if (GUILayout.Button(new GUIContent("Generate Benchmark UI", "Generates deterministic uGUI synthetic hierarchy and writes ground truth JSON."), GUILayout.Height(30)))
+            if (GUILayout.Button(new GUIContent("Generate Benchmark UI", "Generates deterministic uGUI synthetic hierarchy and shows its cases below."), GUILayout.Height(30)))
             {
                 GenerateBenchmark();
             }
@@ -198,9 +195,9 @@ namespace UIDepthInspector.Editor.Benchmark
 
             EditorGUILayout.Space(2);
 
-            if (GUILayout.Button(new GUIContent("Export Agent Challenge Pack", "Packages trial folders for Milfoy-equipped and baseline agents into BenchmarkTrials/.")))
+            if (GUILayout.Button(new GUIContent("Generate Verified Scene", "Replaces the open scene, replays clicks in Play Mode, and writes agent inputs to BenchmarkTrials/scenes.")))
             {
-                ExportChallengePack();
+                GenerateVerifiedScene();
             }
         }
 
@@ -210,54 +207,41 @@ namespace UIDepthInspector.Editor.Benchmark
 
             EditorGUILayout.HelpBox(_statusMessage, _statusType);
 
-            if (_cachedGroundTruth != null && _cachedGroundTruth.anomalies != null && _cachedGroundTruth.anomalies.Count > 0)
+            if (_cachedGroundTruth != null && _cachedGroundTruth.cases.Count > 0)
             {
-                _showDetailsFoldout = EditorGUILayout.Foldout(_showDetailsFoldout, $"Active Anomalies ({_cachedGroundTruth.anomalies.Count})", true);
+                _showDetailsFoldout = EditorGUILayout.Foldout(_showDetailsFoldout, $"Cases ({_cachedGroundTruth.cases.Count})", true);
                 if (_showDetailsFoldout)
                 {
                     EditorGUI.indentLevel++;
-                    for (int i = 0; i < _cachedGroundTruth.anomalies.Count; i++)
+                    for (int i = 0; i < _cachedGroundTruth.cases.Count; i++)
                     {
-                        var a = _cachedGroundTruth.anomalies[i];
-                        EditorGUILayout.LabelField($"[{a.type}] {a.targetPath}", EditorStyles.miniLabel);
+                        var a = _cachedGroundTruth.cases[i];
+                        EditorGUILayout.LabelField($"[{a.kind}] {a.culpritPath} {a.classification}", EditorStyles.miniLabel);
                     }
                     EditorGUI.indentLevel--;
                 }
             }
         }
 
+        UIBenchmarkPresetConfig CurrentConfig() => new UIBenchmarkPresetConfig
+        {
+            presetType = _selectedPreset,
+            name = _selectedPreset.ToString(),
+            targetElementCount = _targetElementCount,
+            canvasCount = _canvasCount,
+            maxCasesPerKind = UIBenchmarkPreset.GetConfig(_selectedPreset).maxCasesPerKind,
+            injectGhostBlockers = _injectGhostBlockers,
+            injectSpatialOverlaps = _injectSpatialOverlaps,
+            injectMissingSprites = _injectMissingSprites,
+            injectNestedLabelRaycasts = _injectNestedRaycasts,
+            injectCanvasGroupTraps = _injectCanvasGroupTraps
+        };
+
         void GenerateBenchmark()
         {
             try
             {
-                var config = new UIBenchmarkPresetConfig
-                {
-                    presetType = _selectedPreset,
-                    name = _selectedPreset.ToString(),
-                    targetElementCount = _targetElementCount,
-                    canvasCount = _canvasCount,
-                    injectGhostBlockers = _injectGhostBlockers,
-                    injectSpatialOverlaps = _injectSpatialOverlaps,
-                    injectMissingSprites = _injectMissingSprites,
-                    injectNestedLabelRaycasts = _injectNestedRaycasts,
-                    injectCanvasGroupTraps = _injectCanvasGroupTraps
-                };
-
-                var rootGo = UISyntheticSceneGenerator.Generate(config, _seed, out _cachedGroundTruth);
-
-                // Export benchmark-ground-truth.json
-                string json = UIBenchmarkGroundTruth.ToJson(_cachedGroundTruth, prettyPrint: true);
-                _lastGeneratedJson = json;
-                File.WriteAllText("benchmark-ground-truth.json", json);
-
-                if (!Directory.Exists(UIAIContextAutoExporter.OutputDirectory))
-                {
-                    Directory.CreateDirectory(UIAIContextAutoExporter.OutputDirectory);
-                }
-                File.WriteAllText(Path.Combine(UIAIContextAutoExporter.OutputDirectory, "benchmark-ground-truth.json"), json);
-
-                // Trigger passive auto-export
-                UIAIContextAutoExporter.ExportActiveContext();
+                var rootGo = UISyntheticSceneGenerator.Generate(CurrentConfig(), _seed, out _cachedGroundTruth);
 
                 // Select primary canvas
                 var canvas = rootGo.GetComponentInChildren<Canvas>();
@@ -270,7 +254,7 @@ namespace UIDepthInspector.Editor.Benchmark
                     Selection.activeGameObject = rootGo;
                 }
 
-                _statusMessage = $"Generated benchmark scene '{_cachedGroundTruth.benchmarkId}' with {_cachedGroundTruth.totalElements} elements and {_cachedGroundTruth.totalAnomalies} anomalies.\nSaved 'benchmark-ground-truth.json' and updated '.milfoy/ui-context.md'.";
+                _statusMessage = $"Generated {_cachedGroundTruth.totalElements} elements and {_cachedGroundTruth.cases.Count} cases. Cases are unverified until clicks are replayed.";
                 _statusType = MessageType.Info;
                 Debug.Log($"[UIBenchmarkWindow] {_statusMessage}");
             }
@@ -324,118 +308,17 @@ namespace UIDepthInspector.Editor.Benchmark
             }
         }
 
-        void ExportChallengePack()
+        void GenerateVerifiedScene()
         {
-            try
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            const string outDir = "BenchmarkTrials/scenes";
+            UIBenchmarkBatch.Run(CurrentConfig(), _seed, 1, outDir, error =>
             {
-                if (_cachedGroundTruth == null)
-                {
-                    if (File.Exists("benchmark-ground-truth.json"))
-                    {
-                        string savedJson = File.ReadAllText("benchmark-ground-truth.json");
-                        _cachedGroundTruth = UIBenchmarkGroundTruth.FromJson(savedJson);
-                    }
-                    else
-                    {
-                        GenerateBenchmark();
-                    }
-                }
-
-                if (_cachedGroundTruth == null)
-                {
-                    _statusMessage = "Cannot export challenge pack: No active benchmark ground truth found.";
-                    _statusType = MessageType.Warning;
-                    return;
-                }
-
-                string runId = $"Run_{_selectedPreset}_{_seed}";
-                string baseDir = Path.Combine("BenchmarkTrials", runId);
-                string milfoyAgentDir = Path.Combine(baseDir, "milfoy-agent");
-                string baselineAgentDir = Path.Combine(baseDir, "baseline-agent");
-
-                Directory.CreateDirectory(baseDir);
-                Directory.CreateDirectory(milfoyAgentDir);
-                Directory.CreateDirectory(baselineAgentDir);
-
-                // Ground truth
-                string gtJson = UIBenchmarkGroundTruth.ToJson(_cachedGroundTruth, prettyPrint: true);
-                File.WriteAllText(Path.Combine(baseDir, "benchmark-ground-truth.json"), gtJson);
-
-                // Challenge instructions
-                string instructions = $@"# Milfoy Agent Diagnostic Challenge: {_cachedGroundTruth.benchmarkId}
-
-## Mission
-Analyze the active Unity uGUI scene hierarchy and identify all UI defects and anomalies.
-
-## Injected Anomaly Categories
-- Ghost Blockers: Transparent graphics intercepting raycasts
-- Spatial Overlaps: Interactive elements occluded by siblings/parents
-- Missing Sprites: Active graphics with null sprites and raycastTarget enabled
-- Nested Raycasts: Redundant raycastTarget=true on nested labels
-- CanvasGroup Traps: CanvasGroups with blocksRaycasts=false or alpha=0 disabling interaction
-
-## Output Requirements
-Output an `AgentTrialRecord` JSON file containing your reported issue paths:
-```json
-{{
-  ""agentName"": ""YourAgentName"",
-  ""totalPromptTokens"": 1000,
-  ""totalCompletionTokens"": 300,
-  ""turns"": 2,
-  ""durationSeconds"": 5.0,
-  ""reportedIssuePaths"": [
-    ""Canvas/Path/To/DefectiveElement""
-  ]
-}}
-```
-";
-                File.WriteAllText(Path.Combine(baseDir, "challenge-instructions.md"), instructions);
-
-                // Template trial records
-                var emptyMilfoyRecord = new AgentTrialRecord
-                {
-                    agentName = "MilfoyEquippedAgent",
-                    totalPromptTokens = 0,
-                    totalCompletionTokens = 0,
-                    turns = 0,
-                    durationSeconds = 0f,
-                    reportedIssuePaths = new List<string>()
-                };
-                File.WriteAllText(Path.Combine(milfoyAgentDir, "trial-record-template.json"), AgentTrialRecord.ToJson(emptyMilfoyRecord, prettyPrint: true));
-
-                var emptyBaselineRecord = new AgentTrialRecord
-                {
-                    agentName = "BaselineAgent",
-                    totalPromptTokens = 0,
-                    totalCompletionTokens = 0,
-                    turns = 0,
-                    durationSeconds = 0f,
-                    reportedIssuePaths = new List<string>()
-                };
-                File.WriteAllText(Path.Combine(baselineAgentDir, "trial-record-template.json"), AgentTrialRecord.ToJson(emptyBaselineRecord, prettyPrint: true));
-
-                // Copy active milfoy context into milfoy-agent folder if present
-                string milfoyMdPath = Path.Combine(UIAIContextAutoExporter.OutputDirectory, "ui-context.md");
-                if (File.Exists(milfoyMdPath))
-                {
-                    File.Copy(milfoyMdPath, Path.Combine(milfoyAgentDir, "ui-context.md"), true);
-                }
-                string milfoyJsonPath = Path.Combine(UIAIContextAutoExporter.OutputDirectory, "ui-context.json");
-                if (File.Exists(milfoyJsonPath))
-                {
-                    File.Copy(milfoyJsonPath, Path.Combine(milfoyAgentDir, "ui-context.json"), true);
-                }
-
-                _statusMessage = $"Exported Agent Challenge Pack to '{baseDir}'.\n- benchmark-ground-truth.json\n- milfoy-agent/\n- baseline-agent/";
-                _statusType = MessageType.Info;
-                Debug.Log($"[UIBenchmarkWindow] Exported challenge pack to '{baseDir}'.");
-            }
-            catch (Exception ex)
-            {
-                _statusMessage = $"Challenge pack export failed: {ex.Message}";
-                _statusType = MessageType.Error;
-                Debug.LogError($"[UIBenchmarkWindow] {ex}");
-            }
+                _statusMessage = error == null ? $"Wrote a click-verified scene to '{outDir}'." : $"Replay failed: {error.Message}";
+                _statusType = error == null ? MessageType.Info : MessageType.Error;
+                if (error != null) Debug.LogException(error);
+                Repaint();
+            });
         }
     }
 }

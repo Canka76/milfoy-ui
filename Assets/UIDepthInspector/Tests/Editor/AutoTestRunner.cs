@@ -7,7 +7,6 @@ using UIDepthInspector.Editor.Core;
 using UIDepthInspector.Editor.Diagnostics;
 using UIDepthInspector.Editor.Export;
 using UIDepthInspector.Editor.Viewport;
-using UIDepthInspector.Editor.Benchmark;
 namespace UIDepthInspector.Editor.Tests
 {
     public static class AutoTestRunner
@@ -39,18 +38,22 @@ namespace UIDepthInspector.Editor.Tests
             RunTest("Exporter_Json_AnomaliesMode_IncludesStructuredFixActions", Test_ExporterJsonAnomalies, ref passed, ref failed);
             RunTest("CLI_ParseExportMode_CorrectlyResolvesAllModesAndDefaults", Test_CLI_ParseExportMode, ref passed, ref failed);
             RunTest("AutoExporter_ExportActiveContext_GeneratesAnomaliesContextFiles", Test_AutoExporter, ref passed, ref failed);
-            RunTest("GroundTruth_Serialization_RoundTripsAccurately", Test_GroundTruth_Serialization, ref passed, ref failed);
-            RunTest("BenchmarkResult_Serialization_RoundTripsAccurately", Test_BenchmarkResult_Serialization, ref passed, ref failed);
-            RunTest("Generator_CleanPreset_ProducesHierarchyWithZeroAnomalies", Test_Generator_CleanPreset, ref passed, ref failed);
-            RunTest("Generator_SameSeed_ProducesIdenticalHierarchyAndCount", Test_Generator_DeterministicSeeding, ref passed, ref failed);
-            RunTest("Presets_AllTypes_ReturnValidConfigurations", Test_Presets_Configurations, ref passed, ref failed);
-            RunTest("Generator_ChaoticPreset_InjectsAnomalies", Test_Generator_ChaoticPreset, ref passed, ref failed);
-            RunTest("Milfoy_Detects_All_Injected_Benchmark_Anomalies", Test_Milfoy_Detects_All_Injected_Benchmark_Anomalies, ref passed, ref failed);
-            RunTest("Evaluator_CalculatesPrecisionRecallAndF1Accurately", Test_Evaluator_CalculatesPrecisionRecallAndF1Accurately, ref passed, ref failed);
-            RunTest("Evaluator_FormatsMarkdownAndCsvReportsCorrectly", Test_Evaluator_FormatsMarkdownAndCsvReportsCorrectly, ref passed, ref failed);
-            RunTest("CLI_ParseBenchmarkPreset_ResolvesAllPresetsAndDefaults", Test_CLI_ParseBenchmarkPreset, ref passed, ref failed);
-            RunTest("CLI_GenerateBenchmark_ProducesGroundTruthAndInstructions", Test_CLI_GenerateBenchmark, ref passed, ref failed);
-            RunTest("CLI_EvaluateBenchmark_CalculatesComparisonAndWritesReports", Test_CLI_EvaluateBenchmark, ref passed, ref failed);
+            var benchmark = new UIBenchmarkTests();
+            RunTest("Classifier_LabelsFromObservedClicks", benchmark.Classifier_LabelsFromObservedClicks, ref passed, ref failed);
+            RunTest("Generator_SameSeedRepeats_DifferentSeedsDiffer", benchmark.Generator_SameSeedRepeats_DifferentSeedsDiffer, ref passed, ref failed);
+            RunTest("Generator_CleanPreset_HasControlsButNoCandidateDefects", benchmark.Generator_CleanPreset_HasControlsButNoCandidateDefects, ref passed, ref failed);
+            RunTest("Generator_Names_AreNeutralAndUnique", benchmark.Generator_Names_AreNeutralAndUnique, ref passed, ref failed);
+            RunTest("GeometryExport_CarriesNoDiagnostics", benchmark.GeometryExport_CarriesNoDiagnostics, ref passed, ref failed);
+            RunTest("Analyzer_SeparatesGroupTransparencyFromGraphicAlpha", benchmark.Analyzer_SeparatesGroupTransparencyFromGraphicAlpha, ref passed, ref failed);
+            RunTest("Collector_ReportsScaledRects", benchmark.Collector_ReportsScaledRects, ref passed, ref failed);
+            RunTest("Presets_AllTypes_ReturnValidConfigurations", benchmark.Presets_AllTypes_ReturnValidConfigurations, ref passed, ref failed);
+            RunTest("CLI_ParseBenchmarkPreset_ResolvesAllPresetsAndDefaults", benchmark.CLI_ParseBenchmarkPreset_ResolvesAllPresetsAndDefaults, ref passed, ref failed);
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                int s = seed;
+                RunTest($"Generator_Blockers_OverlapTheirButton({s})", () => benchmark.Generator_Blockers_OverlapTheirButton(s), ref passed, ref failed);
+            }
+            benchmark.TearDown();
             Debug.Log($"================ TEST SUMMARY: {passed} PASSED, {failed} FAILED ================");
 
             if (Application.isBatchMode)
@@ -701,78 +704,6 @@ namespace UIDepthInspector.Editor.Tests
             {
                 Object.DestroyImmediate(canvasGo);
             }
-        }
-
-        static void Test_GroundTruth_Serialization()
-        {
-            var test = new UIBenchmarkTests();
-            test.GroundTruth_Serialization_RoundTripsAccurately();
-        }
-
-        static void Test_BenchmarkResult_Serialization()
-        {
-            var test = new UIBenchmarkTests();
-            test.BenchmarkResult_Serialization_RoundTripsAccurately();
-        }
-
-        static void Test_Generator_CleanPreset()
-        {
-            var test = new UIBenchmarkTests();
-            test.Generator_CleanPreset_ProducesHierarchyWithZeroAnomalies();
-        }
-
-        static void Test_Generator_DeterministicSeeding()
-        {
-            var test = new UIBenchmarkTests();
-            test.Generator_SameSeed_ProducesIdenticalHierarchyAndCount();
-        }
-
-        static void Test_Presets_Configurations()
-        {
-            var test = new UIBenchmarkTests();
-            test.Presets_AllTypes_ReturnValidConfigurations();
-        }
-
-        static void Test_Generator_ChaoticPreset()
-        {
-            var test = new UIBenchmarkTests();
-            test.Generator_ChaoticPreset_InjectsAnomalies();
-        }
-
-        static void Test_Milfoy_Detects_All_Injected_Benchmark_Anomalies()
-        {
-            var test = new UIBenchmarkTests();
-            test.Milfoy_Detects_All_Injected_Benchmark_Anomalies();
-        }
-
-        static void Test_Evaluator_CalculatesPrecisionRecallAndF1Accurately()
-        {
-            var test = new UIBenchmarkTests();
-            test.Evaluator_CalculatesPrecisionRecallAndF1Accurately();
-        }
-
-        static void Test_Evaluator_FormatsMarkdownAndCsvReportsCorrectly()
-        {
-            var test = new UIBenchmarkTests();
-            test.Evaluator_FormatsMarkdownAndCsvReportsCorrectly();
-        }
-
-        static void Test_CLI_ParseBenchmarkPreset()
-        {
-            var test = new UIBenchmarkTests();
-            test.CLI_ParseBenchmarkPreset_ResolvesAllPresetsAndDefaults();
-        }
-
-        static void Test_CLI_GenerateBenchmark()
-        {
-            var test = new UIBenchmarkTests();
-            test.CLI_GenerateBenchmark_ProducesGroundTruthAndInstructions();
-        }
-
-        static void Test_CLI_EvaluateBenchmark()
-        {
-            var test = new UIBenchmarkTests();
-            test.CLI_EvaluateBenchmark_CalculatesComparisonAndWritesReports();
         }
     }
 }
