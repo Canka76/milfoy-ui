@@ -1,11 +1,36 @@
 # Milfoy Benchmark
 
-## Status: no results yet; earlier figures withdrawn
+## Status: analyzer measured, agent comparison pending, earlier figures withdrawn
 
 Figures published here before 2027 (for example 18,040 vs 1,070 tokens, 79.5 vs 4.7 s, F1 0.667 vs 1.000)
 were not measurements. When no run record existed, the trial script computed tokens and time from the number of
 injected defects, copied the correct answers into the Milfoy record, and added a false positive to the baseline.
-No agent was run. Do not cite those figures. Version 0.2.1 and its changelog still contain them.
+No agent was run. Do not cite those figures. Versions up to 0.2.1 still contain them.
+
+## Analyzer alone
+
+Milfoy 0.3.0's analyzer, without an agent, on 40 scenes (seeds 1-10 for each preset, Unity 6000.7.0a2):
+
+| Preset | Scenes | Found | Missed | False alarms | Precision | Recall |
+| --- | --- | --- | --- | --- | --- | --- |
+| CleanReference | 10 | 0 | 0 | 64 | 0.0% | undefined |
+| CasualHud | 10 | 20 | 0 | 61 | 24.7% | 100.0% |
+| DeepProduction | 10 | 15 | 0 | 86 | 14.9% | 100.0% |
+| ChaoticStress | 10 | 45 | 0 | 84 | 34.9% | 100.0% |
+| **All** | 40 | 80 | 0 | 295 | 21.3% | 100.0% |
+
+| Class | Found | Missed | False alarms | Precision |
+| --- | --- | --- | --- | --- |
+| `canvas_group_block` | 30 | 0 | 91 | 24.8% |
+| `ghost_blocker` | 25 | 0 | 106 | 19.1% |
+| `occlusion` | 25 | 0 | 98 | 20.3% |
+
+The analyzer found every confirmed defect, but about four in five of its reports were not confirmed failures.
+Every clean scene had at least one. Of the 295 false alarms, 216 were on objects outside the click-tested cases,
+49 on intentional modals and 30 on missing sprites that left the button working.
+
+Read the recall with care: the scenes contain only defect classes the analyzer was built to detect, so it does not
+show how many other kinds of defect it would miss. Treat a report as a place to look, not as a confirmed failure.
 
 ## What is measured
 

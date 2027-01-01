@@ -41,16 +41,23 @@ cover the viewport, which updates between saves.
 
 **m06, m08 and section 6 of the review.** Apply as written, except Table 1, which waits for new results.
 
+**Analyzer result, §6.** Measured on 40 scenes; see [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md#analyzer-alone):
+
+> Without an agent, the analyzer located all 80 click-confirmed defects in 40 synthetic scenes but also raised 295 false
+> alarms (precision 0.213). The scenes contain only defect classes the analyzer was designed to detect, so recall
+> on other defects is unknown.
+
 ## If submitted before new runs
 
-Present the benchmark as a proposed protocol in the future tense, with no observed performance.
+Present the agent comparison as a proposed protocol in the future tense, with no observed performance. The analyzer
+result above can be reported.
 
 ## Waiting for evidence
 
 | Issue | Needed | Source |
 | --- | --- | --- |
-| M01 | Runs in all three conditions, and the analyzer alone | `report.md`, archived `input/` folders |
-| M02 | Replayed clicks | `ground-truth.json` per scene |
+| M01 | Runs in all three conditions (the analyzer alone is done) | `report.md`, archived `input/` folders |
+| M02 | Done: replayed clicks for 40 scenes | `ground-truth.json` per scene |
 | M03 | Scene counts, seeds, model, prompt, order, repeats | `report.md`, `runs/manifest.json` |
 | M04 | Elapsed time; call it "time to diagnosis" | `run.json` |
 | M05 | Editor profile | `BenchmarkTrials/profile.json` |
