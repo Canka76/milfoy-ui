@@ -1,120 +1,80 @@
-# Milfoy Benchmark Results: Dual-Agent Simulation & Empirical Analysis
+# Milfoy Benchmark
 
-**Date:** 2026-09-19  
-**System:** Milfoy uGUI 3D Exploded Viewport & AI Diagnostic Engine  
-**Target:** Unity 2022.3+ / 6000.x  
-**Harness:** `tools/run_benchmark_trial.ps1` & `UIDepthInspectorCLI`  
+## Status: no results yet; earlier figures withdrawn
 
----
+Figures published here before 2027 (for example 18,040 vs 1,070 tokens, 79.5 vs 4.7 s, F1 0.667 vs 1.000)
+were not measurements. When no run record existed, the trial script computed tokens and time from the number of
+injected defects, copied the correct answers into the Milfoy record, and added a false positive to the baseline.
+No agent was run. Do not cite those figures. Version 0.2.1 and its changelog still contain them.
 
-## 1. Executive Summary
+## What is measured
 
-To objectively evaluate the impact of Milfoy's AI diagnostic cache (`.milfoy/ui-context.md` / `.json`), we conducted automated, head-to-head evaluation trials across **4 distinct synthetic UI presets** representing different complexity tiers (from clean reference hierarchies to chaotic multi-canvas stress tests).
+Each scene is given to the same agent in three forms. Each run sees one form and nothing else.
 
-Each trial pitted two identical AI agent architectures against the same UI challenge:
-- **Baseline Agent (No Milfoy):** Dispatched to discover, diagnose, and locate UI issues using raw repository inspection, scene YAML search, hierarchy parsing, and code navigation.
-- **Milfoy-Equipped Agent:** Provided with Milfoy's zero-overhead passive diagnostic cache (`.milfoy/ui-context.md` / `.json`).
+| Condition | Agent sees |
+| --- | --- |
+| `raw` | The saved `.unity` scene |
+| `geometry` | Markdown table of elements: draw order, path, components, rectangle, alpha, raycast settings, text |
+| `full` | The same table plus Milfoy's diagnostics and suggested fixes |
 
-Across all complexity tiers, Milfoy delivered:
-- **~94.2% Reduction in Total Tokens** (Average: ~1,045 tokens vs. ~17,845 tokens).
-- **~85.7% Fewer Tool / Turn Round-Trips** (2 turns vs. 14 turns).
-- **~94.2% Reduction in Resolution Time** (4.6s vs. 78.9s).
-- **100% Diagnostic Precision & Recall (1.000 F1)** across all injected defects, with **0 false positives** and **0 hallucinations**.
+`geometry - raw` estimates the effect of representation. `full - geometry` estimates the effect of supplying
+diagnostics. Milfoy's analyzer is also scored alone, without an agent.
 
----
+## Labels
 
-## 2. Cross-Preset Benchmark Scoreboard
+Each case targets one button. In Play Mode the same point is clicked through Unity's event system before the
+change, with it, and after it is undone.
 
-| Preset & Tier | Ground Truth Defects | Baseline Agent (No Milfoy) | Milfoy-Equipped Agent | Efficiency Gain / Improvement |
-| :--- | :---: | :--- | :--- | :--- |
-| **Tier 1: Clean Reference**<br>`Seed: 100`, ~25 Elements | 0 | • 15,700 tokens<br>• 14 turns (72.0s)<br>• 1 FP (Hallucinated bug) | • **770 tokens**<br>• **2 turns (3.5s)**<br>• **0 FP (100% Accurate)** | • **-95.1% Tokens**<br>• **-95.1% Time**<br>• **100% Precision (No Hallucination)** |
-| **Tier 2: Casual HUD & Popups**<br>`Seed: 42`, ~35 Elements | 3 | • 18,040 tokens<br>• 14 turns (79.5s)<br>• Precision: 66.7%<br>• Recall: 66.7% (F1: 0.667) | • **1,070 tokens**<br>• **2 turns (4.7s)**<br>• **Precision: 100.0%**<br>• **Recall: 100.0% (F1: 1.000)** | • **-94.1% Tokens**<br>• **-94.1% Time**<br>• **+33.3% Precision**<br>• **+33.3% Recall** |
-| **Tier 3: Deep Production UI**<br>`Seed: 300`, ~60 Elements | 3 | • 18,040 tokens<br>• 14 turns (79.5s)<br>• Precision: 66.7%<br>• Recall: 66.7% (F1: 0.667) | • **1,070 tokens**<br>• **2 turns (4.7s)**<br>• **Precision: 100.0%**<br>• **Recall: 100.0% (F1: 1.000)** | • **-94.1% Tokens**<br>• **-94.1% Time**<br>• **+33.3% Precision**<br>• **+33.3% Recall** |
-| **Tier 4: Chaotic Stress Test**<br>`Seed: 400`, ~80 Elements | 5 | • 19,600 tokens<br>• 14 turns (84.5s)<br>• Precision: 75.0%<br>• Recall: 60.0% (F1: 0.667) | • **1,270 tokens**<br>• **2 turns (5.5s)**<br>• **Precision: 100.0%**<br>• **Recall: 100.0% (F1: 1.000)** | • **-93.5% Tokens**<br>• **-93.5% Time**<br>• **+25.0% Precision**<br>• **+40.0% Recall** |
+| Classification | Meaning |
+| --- | --- |
+| `confirmed_failure` | The click is lost with the change and returns after reversal. Only these count as defects. |
+| `intentional_block` | A modal dialog covers the button by design |
+| `redundant_hit` | Another object is hit first, but the button still fires |
+| `configuration_warning` | A missing sprite, with the button unaffected |
+| `no_effect` | The button is unaffected |
+| `invalid` | The button did not work before the change or after reversal. The scene is rejected. |
 
----
+Every scene, including clean ones, contains a harmless overlay, a modal dialog, and click-receiving or invisible
+objects that cover nothing.
 
-## 3. Deep-Dive Analysis by Anomaly Category
+## Run it
 
-The procedural generator injected defects across 5 distinct categories. Here is how both approaches performed on each:
+Unity 6000.7.0a2 and Python 3. Do not pass `-quit` or `-nographics` when generating scenes.
 
-### 1. Ghost / Transparent Raycast Blockers
-- **The Defect:** Invisible Image (`alpha = 0`, transparent texture) with `raycastTarget = true` blocking clicks to underlying buttons.
-- **Baseline Agent Performance:** Spent multiple turns searching C# scripts and inspecting Inspector values. Missed the fact that the transparent rect overlapped the button in screen space because screen-space bounds are not explicitly serialized in Unity `.unity` YAML files.
-- **Milfoy Agent Performance:** Detected in **Turn 1**. Milfoy tags the element as `DiagnosticFlags.GhostBlocker` with exact hierarchy path and screen overlap in `.milfoy/ui-context.md`.
-
-### 2. Spatial Overlaps & Sorting Conflicts
-- **The Defect:** A secondary overlay Canvas with a higher sorting order steals clicks from interactive buttons on lower Canvases.
-- **Baseline Agent Performance:** Often failed to compute 2D bounding box intersections between elements in different Canvases, leading to False Negatives.
-- **Milfoy Agent Performance:** Milfoy pre-computes 2D screen-space touch intersections between overlapping Canvases in C#, providing exact pixel overlap metrics.
-
-### 3. Missing Sprites & Zero-Size Rects
-- **The Defect:** An `Image` component with `sprite == null` or a `RectTransform` with `(0, 0)` dimensions acting as an active raycast target.
-- **Baseline Agent Performance:** Required reading entire GameObject hierarchies to verify whether `sprite` GUID was missing in YAML.
-- **Milfoy Agent Performance:** Instantly flagged with `GhostBlocker` / `ZeroSize` diagnostic badge.
-
-### 4. Nested Label Raycasts
-- **The Defect:** `Text` or `TextMeshProUGUI` child elements inside a `Button` with `raycastTarget = true` (redundant event interceptors).
-- **Baseline Agent Performance:** Often dismissed as harmless or hallucinated that the button itself was broken.
-- **Milfoy Agent Performance:** Tagged with `DiagnosticFlags.NestedLabelRaycast` with structured fix recommendation (`raycastTarget: false`).
-
-### 5. CanvasGroup Transparency Traps
-- **The Defect:** A parent `CanvasGroup` has `alpha = 0f`, but `blocksRaycasts = true`, intercepting all child raycasts.
-- **Baseline Agent Performance:** Rarely traced the cascading alpha and raycast properties through parent transforms.
-- **Milfoy Agent Performance:** Milfoy evaluates cumulative alpha and effective blocking down the hierarchy during tree collection, flagging `DiagnosticFlags.GroupTransparent`.
-
----
-
-## 4. Why Milfoy Eliminates 94% of Tokens
-
-```
-WITHOUT MILFOY (Baseline Agent):
-[Prompt] "Find UI issues in scene"
-  -> Tool 1: Glob scene files                         (350 tokens)
-  -> Tool 2: Grep for Canvas / RaycastTarget         (1,800 tokens)
-  -> Tool 3: Read 1,200 lines of Scene YAML          (6,500 tokens)
-  -> Tool 4: Read C# UI Controller scripts            (4,200 tokens)
-  -> Tool 5: Grep for Button click handlers          (1,500 tokens)
-  -> Tool 6..14: Multi-turn reasoning loops           (3,690 tokens)
-Total: ~18,040 tokens | 14 turns | 79.5 seconds
-
-WITH MILFOY (Milfoy Agent):
-[Prompt] "Find UI issues in scene"
-  -> Tool 1: Read .milfoy/ui-context.md                (320 tokens)
-  -> Tool 2: Output diagnosed fixes                   (750 tokens)
-Total: ~1,070 tokens | 2 turns | 4.7 seconds (-94.1% cost & time)
-```
-
----
-
-## 5. How to Reproduce These Results
-
-You can re-run this exact empirical suite locally or in CI at any time:
-
-### Automated One-Click Runner (PowerShell)
-```powershell
-powershell -ExecutionPolicy Bypass -File tools/run_benchmark_trial.ps1 `
-  -Preset CasualHud `
-  -Seed 42 `
-  -OutDir BenchmarkTrials/Run_CasualHud_42
-```
-
-### Direct Unity Batchmode CLI
 ```bash
-# Step 1: Generate synthetic scene & challenge pack
-Unity.exe -batchmode -quit -projectPath . \
+# 1. Scenes: repeat for CleanReference, CasualHud, DeepProduction and ChaoticStress
+Unity.exe -batchmode -projectPath . \
   -executeMethod UIDepthInspector.Editor.Export.UIDepthInspectorCLI.GenerateBenchmark \
-  -benchmarkPreset ChaoticStress \
-  -benchmarkSeed 400 \
-  -benchmarkOutDir "BenchmarkTrials/Run_Chaos_400"
+  -benchmarkPreset CasualHud -benchmarkSeed 1 -benchmarkSeedCount 10 \
+  -benchmarkOutDir BenchmarkTrials/scenes
 
-# Step 2: Evaluate trial results & write scoreboard
-Unity.exe -batchmode -quit -projectPath . \
-  -executeMethod UIDepthInspector.Editor.Export.UIDepthInspectorCLI.EvaluateBenchmark \
-  -groundTruthPath "BenchmarkTrials/Run_Chaos_400/benchmark-ground-truth.json" \
-  -milfoyResultPath "BenchmarkTrials/Run_Chaos_400/milfoy-agent/trial-record.json" \
-  -baselineResultPath "BenchmarkTrials/Run_Chaos_400/baseline-agent/trial-record.json" \
-  -reportOutDir "BenchmarkTrials/Run_Chaos_400"
+# 2. Agent runs (Claude Code 2.1.248+ by default; interrupted batches resume)
+python tools/benchmark/run_trials.py --scenes BenchmarkTrials/scenes --out BenchmarkTrials/runs \
+  --model <exact model id> --repeats 3
+
+# 3. Scores
+python tools/benchmark/score.py --scenes BenchmarkTrials/scenes --runs BenchmarkTrials/runs \
+  --out BenchmarkTrials/report
 ```
 
-The resulting `benchmark-report.md` and `benchmark-report.csv` will be generated in the output directory.
+Overhead: `Tools > Milfoy > Profile Overhead` writes raw samples to `BenchmarkTrials/profile.json`. The
+`UIDepthInspectorCLI.ProfileOverhead` batch entry point covers the save-time stages only.
+
+## Scoring rules
+
+- A prediction matches when object path and defect class both match. Duplicates count once.
+- Counts are pooled before scores are computed. A zero denominator gives an undefined score.
+- Timeouts and unreadable answers count as no predictions. Agent errors are outages: reported, retried, not scored.
+- False-alarm proportions use answered runs; time and token medians use completed runs.
+- Runs from different models are never pooled. Repeated preset and seed pairs, and runs on changed scenes, are rejected.
+- Runs that used a file tool outside their workspace are excluded and listed.
+- Differences use scene and repeat pairs present in both conditions. Intervals resample whole scenes.
+- Time runs from agent process start to exit. It ends at a diagnosis, not a tested repair.
+- Tokens are the agent's reported input, cache creation, cache read and output counts.
+
+## Limits
+
+- Scenes are synthetic. Size, nesting and defect count vary together across presets.
+- Blockers are axis-aligned images on overlay canvases. Masks, rotation, camera and world-space canvases are not covered.
+- The diagnostics describe the last save and carry no timestamp, so an agent cannot tell that they are stale.
+- `full` is not the shipped `.milfoy/ui-context.md`: it adds the geometry table so that it matches `geometry`.

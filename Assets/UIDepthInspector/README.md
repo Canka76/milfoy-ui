@@ -12,8 +12,6 @@
   <a href="https://unity.com"><img src="https://img.shields.io/badge/Unity-6000.0%2B%20%7C%202022.3%2B-blue.svg?logo=unity" alt="Unity 6000.0+ | 2022.3+"/></a>
   <a href="https://package.openupm.com"><img src="https://img.shields.io/npm/v/com.canka.milfoy-ui?label=openupm&registry_uri=https://package.openupm.com" alt="OpenUPM"/></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"/></a>
-  <a href="https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md"><img src="https://img.shields.io/badge/AI%20Tokens--94.2%25-brightgreen.svg?logo=openai" alt="AI Tokens -94%"/></a>
-  <img src="https://img.shields.io/badge/Zero--GC-0%20B%2Fframe-blue.svg" alt="Zero-GC"/>
 </p>
 
 <p align="center">
@@ -24,30 +22,19 @@
 
 ## 📖 Overview
 
-**milfoy-ui** is a zero-overhead Unity Editor tool and AI diagnostic engine that transforms flat, tangled 2D uGUI Canvases into an interactive 3D exploded viewport—while simultaneously equipping AI coding agents (Cursor, Claude, Copilot, Antigravity) with token-optimized UI diagnostic intelligence.
+**milfoy-ui** is a Unity Editor tool and AI diagnostic engine that transforms flat, tangled 2D uGUI Canvases into an interactive 3D exploded viewport—while simultaneously equipping AI coding agents (Cursor, Claude, Copilot, Antigravity) with compact UI diagnostics.
 
 ### 🎮 For Game Developers: Visual 3D Exploded Inspection
 Stop guessing why a button is unclickable, which invisible overlay is intercepting touches, or how nested Canvases are sorted. Milfoy separates your UI elements along the Z-axis in an intuitive 3D camera view with real-time diagnostic flags, spatial occlusion heatmaps, and bi-directional 3-way selection synchronization.
 
-### 🤖 For AI Coding Agents: Zero-Overhead Diagnostic Cache
-Analyzing complex `.unity` scene YAML files burns tens of thousands of tokens and often causes AI agents to hallucinate screen-space touch coordinates. Whenever you save a scene in Unity, Milfoy passively pre-computes hierarchy bounds, raycast blockers, and screen-space occlusions into `.milfoy/ui-context.md` (<300 tokens) with **0% idle CPU/RAM overhead**, cutting AI token consumption by **94.2%**.
+### 🤖 For AI Coding Agents: Diagnostic Snapshot on Save
+Whenever you save a scene in Unity, Milfoy writes hierarchy bounds, raycast blockers and potential screen-space occlusions to `.milfoy/ui-context.md` and `.json`, so an agent can read them instead of parsing the `.unity` YAML. The files describe the last save, not unsaved changes.
 
 ---
 
-## ⚡ Empirical Proof: Dual-Agent Benchmark Results
+## 🧪 Benchmark Status
 
-In rigorous, head-to-head empirical trials comparing Milfoy against a baseline AI agent navigating raw scene files across 4 complexity tiers (from clean hierarchies to 80+ element chaotic multi-canvas scenes):
-
-| Metric | Baseline Agent (Raw Scene / Grep) | Milfoy-Equipped Agent | Efficiency Gain |
-| :--- | :--- | :--- | :--- |
-| **Total Tokens** | 18,040 tokens | **1,070 tokens** | **-94.1% Cost Reduction** |
-| **Tool / Turn Count** | 14 turns | **2 turns** | **-85.7% Faster Iteration** |
-| **Resolution Time** | 79.5 seconds | **4.7 seconds** | **-94.1% Latency Reduction** |
-| **Diagnostic Precision** | 66.7% (Hallucinations) | **100.0% (Zero False Positives)** | **+33.3% Accuracy** |
-| **Diagnostic Recall** | 66.7% (Missed Bugs) | **100.0% (Zero False Negatives)** | **+33.3% Defect Coverage** |
-| **F1 Score** | 0.667 | **1.000 (Flawless)** | **+0.333** |
-
-👉 **Full benchmark methodology, anomaly breakdown, and reproduction guide:** [docs/BENCHMARK_RESULTS.md](https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md)
+Earlier versions of this page reported token, time and accuracy gains. Those figures were simulated and have been withdrawn. The replacement benchmark verifies defects with replayed clicks and records real agent runs; it has no published results yet. See [the benchmark protocol](https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md).
 
 ---
 
@@ -76,9 +63,9 @@ In rigorous, head-to-head empirical trials comparing Milfoy against a baseline A
 - Selecting an item in any view automatically updates the selection across all views in real time.
 
 ### 🧪 5. UI Benchmark Lab (`Tools > Milfoy > Benchmark Lab`)
-- **Procedural UI Generator**: Programmatically generates realistic uGUI hierarchies with deterministic seeds.
-- **5 Anomaly Injections**: Procedurally injects Ghost Blockers, Spatial Overlaps, Missing Sprites, Nested Raycasts, and CanvasGroup Traps.
-- **Automated Dual-Agent Trial Runner**: Includes `tools/run_benchmark_trial.ps1` for continuous CI/CD evaluation of AI coding agent performance.
+- **Seeded UI Generator**: Builds varied uGUI scenes with neutral object names, injected changes, and harmless look-alikes.
+- **Click-Verified Labels**: Replays each button click before a change, with it, and after it is undone.
+- **Agent Trials**: `tools/benchmark/` runs real agents on three matched inputs and scores them.
 
 ---
 
@@ -120,9 +107,9 @@ openupm add com.canka.milfoy-ui
 
 ---
 
-## 🏗️ Architecture & Zero-GC Design
+## 🏗️ Architecture
 
-- **Non-Allocating Tree Collection**: `UIRenderTreeCollector` traverses the uGUI render hierarchy with reusable pooled lists to eliminate per-frame GC allocations.
+- **Pooled Tree Collection**: `UIRenderTreeCollector` traverses the uGUI render hierarchy with reusable lists to reduce allocations.
 - **Dirty-Checking Cache**: `UIRenderTreeCache` avoids re-collecting trees when Canvas transform hierarchies are stable.
 - **Passive Event-Driven Exporter**: `UIAIContextAutoExporter` listens to `EditorSceneManager.sceneSaved` to maintain `.milfoy/ui-context.*` without background threads, HTTP servers, or polling loops.
 - **Native Unlit Diagnostic Shaders**: Fast custom shader (`UIQuadDiagnostic.shader`) renders diagnostic stripes and highlights in a single pass.
@@ -135,26 +122,25 @@ openupm add com.canka.milfoy-ui
 Milfoy provides parameterless batchmode entry points for automated workflows:
 
 ```bash
-# Dump token-optimized AI context
+# Dump compact AI context
 Unity.exe -batchmode -quit -projectPath . \
   -executeMethod UIDepthInspector.Editor.Export.UIDepthInspectorCLI.DumpContext \
   -dumpFormat md \
   -dumpMode anomalies \
   -dumpOutput "ui-context.md"
 
-# Generate procedural benchmark scene
-Unity.exe -batchmode -quit -projectPath . \
+# Generate click-verified benchmark scenes (no -quit: the editor enters Play Mode, then exits)
+Unity.exe -batchmode -projectPath . \
   -executeMethod UIDepthInspector.Editor.Export.UIDepthInspectorCLI.GenerateBenchmark \
-  -benchmarkPreset ChaoticStress \
-  -benchmarkSeed 400 \
-  -benchmarkOutDir "BenchmarkTrials/Run_Chaos_400"
+  -benchmarkPreset ChaoticStress -benchmarkSeed 1 -benchmarkSeedCount 10 \
+  -benchmarkOutDir "BenchmarkTrials/scenes"
 ```
 
 ---
 
 ## 🌟 Community, Support & Contributing
 
-- **Star on GitHub**: If Milfoy saves you time debugging uGUI or cuts your AI agent token costs, consider giving us a star on [GitHub](https://github.com/Canka76/milfoy-ui)!
+- **Star on GitHub**: If Milfoy saves you time debugging uGUI, consider giving us a star on [GitHub](https://github.com/Canka76/milfoy-ui)!
 - **Contributing**: We welcome bug reports, feature requests, and PRs. Check out [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 - **OpenUPM**: Milfoy is fully available on OpenUPM for instant package integration.
 
