@@ -1,6 +1,6 @@
 # AGENTS.md — Milfoy uGUI 3D Exploded Viewport & Diagnostic Engine
 
-Welcome, AI agent or human engineer! This repository contains **Milfoy** (`com.openupm.ui-depth-inspector`), a zero-GC 3D depth inspector and AI diagnostic engine for Unity uGUI.
+Welcome, AI agent or human engineer! This repository contains **Milfoy** (`com.openupm.ui-depth-inspector`), a 3D depth inspector and AI diagnostic engine for Unity uGUI.
 
 ---
 
@@ -9,17 +9,15 @@ Welcome, AI agent or human engineer! This repository contains **Milfoy** (`com.o
 **DO NOT** manually parse `.unity` scene YAML files to compute `RectTransform` bounds, Canvas sorting order overrides, or raycast blockers.
 **DO NOT** launch `Unity.exe -batchmode` if Unity is already running (it will fail with a process lock error).
 
-Instead, leverage Milfoy's zero-overhead diagnostic cache:
+Instead, read Milfoy's diagnostic snapshot:
 
 ### Primary Method: Passive Diagnostic Cache (Instant File Read)
-Whenever a developer or AI agent saves a scene in the Unity Editor, Milfoy automatically analyzes the Canvas hierarchy and exports token-optimized diagnostics:
+Whenever a developer or AI agent saves a scene in the Unity Editor, Milfoy automatically analyzes the Canvas hierarchy and exports compact diagnostics:
 
-- **`.milfoy/ui-context.md`**: Compact diagnostic Markdown summarizing ghost blockers, overlapping spatial occlusions, and redundant raycasts ($\le 300$ tokens).
+- **`.milfoy/ui-context.md`**: Compact diagnostic Markdown summarizing ghost blockers, overlapping spatial occlusions, and redundant raycasts.
 - **`.milfoy/ui-context.json`**: Structured JSON containing full element lists and deterministic `fixAction` patch payloads for autonomous code repairs.
 
-**Zero Overhead Guarantee**:
-- **0% Idle Overhead**: No background threads, no HTTP servers, no open ports, and no polling loops.
-- **Pure Event-Driven**: Updates occur strictly when scenes are saved via `EditorSceneManager.sceneSaved`.
+The exporter runs only on `EditorSceneManager.sceneSaved`. The files can be older than the open scene if it has unsaved changes. Flags are geometric and configuration checks: they mark candidates, not confirmed click failures.
 
 Simply read `.milfoy/ui-context.md` (or `.milfoy/ui-context.json`) directly for instant UI intelligence!
 
@@ -37,16 +35,16 @@ Unity.exe -batchmode -quit -projectPath . \
 ---
 
 ## 🏗️ Architecture & Core Rules
-1. **Zero-GC Guarantees**: Any additions to `UIRenderTreeCollector` or `UIDiagnosticAnalyzer` must avoid heap allocations in hot inspection loops. Always use `TryGetComponent<T>(out var comp)`.
+1. **Allocation Rule**: Any additions to `UIRenderTreeCollector` or `UIDiagnosticAnalyzer` must avoid heap allocations in hot inspection loops. Always use `TryGetComponent<T>(out var comp)`.
 2. **Spatial Occlusion Pre-Computation**: Milfoy computes 2D screen-space touch intersections between overlapping Canvases and buttons directly in C#, tagging occluders with `DiagnosticFlags.OcclusionBlocker` and providing exact pixel overlaps.
-3. **Passive Auto-Export**: `UIAIContextAutoExporter` hooks into scene save events to maintain `.milfoy/ui-context.*` without runtime performance costs.
+3. **Passive Auto-Export**: `UIAIContextAutoExporter` hooks into scene save events to maintain `.milfoy/ui-context.*`.
 4. **Unit Tests**: Test additions live in `Assets/UIDepthInspector/Tests/Editor/`.
 
 ---
 
 ## 🧪 Benchmark System & Dual-Agent Evaluation Trials
 
-Milfoy features an automated **Benchmark Lab** for evaluating the accuracy and token efficiency of AI coding agents against ground-truth uGUI defects. Full empirical results (-94.2% token savings) are documented in [`docs/BENCHMARK_RESULTS.md`](docs/BENCHMARK_RESULTS.md).
+Milfoy features an automated **Benchmark Lab** for evaluating the accuracy and token efficiency of AI coding agents against ground-truth uGUI defects. Earlier published results were simulated and have been [withdrawn](docs/BENCHMARK_RESULTS.md).
 ### 🎯 Synthetic Challenge Generation
 Challenges can be generated programmatically in batchmode:
 ```bash
@@ -104,8 +102,8 @@ Unity.exe -batchmode -quit -projectPath . \
   -reportOutDir "BenchmarkTrials/Run_CasualHud_42"
 ```
 
-### 🚀 Automated PowerShell Trial Runner
-The `tools/run_benchmark_trial.ps1` script automates challenge generation, dual-agent execution/simulation, and scoreboard generation in a single command:
+### PowerShell Trial Scorer
+`tools/run_benchmark_trial.ps1` generates a challenge and scores recorded runs. It stops if either trial record is missing. Never write a trial record by hand or estimate its values.
 ```powershell
 .\tools\run_benchmark_trial.ps1 -Preset CasualHud -Seed 42
 ```

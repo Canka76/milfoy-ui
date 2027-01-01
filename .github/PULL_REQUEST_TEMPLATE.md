@@ -14,7 +14,7 @@ Provide a brief description of the changes introduced in this PR.
 Closes #[issue number]
 
 ## Checklist
-- [ ] My code follows the project's zero-GC and zero-idle-overhead architecture rules.
+- [ ] My code follows the project's allocation and no-background-work rules.
 - [ ] I have added or updated unit tests in `Assets/UIDepthInspector/Tests/Editor/`.
 - [ ] All existing editor tests pass successfully.
 - [ ] I have tested this change against Unity 6.

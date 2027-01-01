@@ -11,9 +11,9 @@ Thank you for considering a contribution!
 
 ## 🛡️ Core Engineering Rules for Contributors
 
-1. **Zero-GC Guarantees**: Any additions to `UIRenderTreeCollector`, `UIDiagnosticAnalyzer`, or inspection hot paths **must avoid heap allocations**. Always use `TryGetComponent<T>(out var comp)`, cache pooled structs, and avoid LINQ or lambda allocations in update/render loops.
+1. **Allocation Rule**: Any additions to `UIRenderTreeCollector`, `UIDiagnosticAnalyzer`, or inspection hot paths **must avoid heap allocations**. Always use `TryGetComponent<T>(out var comp)`, cache pooled structs, and avoid LINQ or lambda allocations in update/render loops.
 2. **Pure C# Testability**: Test additions live in `Assets/UIDepthInspector/Tests/Editor/`. Tests must run headlessly without requiring manual scene interactions where possible.
-3. **Zero Idle Overhead**: Never introduce background polling threads, open sockets, or idle update loops. Milfoy relies on event-driven hooks (`EditorSceneManager.sceneSaved`).
+3. **No Background Work**: Never introduce background polling threads, open sockets, or idle update loops. Milfoy relies on event-driven hooks (`EditorSceneManager.sceneSaved`).
 
 ## 💡 Good First Issue Paths
 
