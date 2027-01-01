@@ -3,7 +3,7 @@
     Automated dual-agent trial runner for Milfoy UI Diagnostic Benchmark Lab.
 
 .DESCRIPTION
-    Orchestrates headless synthetic UI challenge generation, collects or simulates
+    Orchestrates headless synthetic UI challenge generation, collects
     dual-agent diagnostic trials (Milfoy-equipped agent vs Baseline agent), evaluates
     classification accuracy (TP/FP/FN, precision, recall, F1) and token efficiency,
     and exports benchmark-report.md and benchmark-report.csv.
@@ -29,11 +29,11 @@
     Default: Current repository root.
 
 .PARAMETER MilfoyResultPath
-    Path to existing Milfoy agent AgentTrialRecord JSON. If omitted, uses or simulates
+    Path to existing Milfoy agent AgentTrialRecord JSON. If omitted, uses
     milfoy-agent/trial-record.json.
 
 .PARAMETER BaselineResultPath
-    Path to existing Baseline agent AgentTrialRecord JSON. If omitted, uses or simulates
+    Path to existing Baseline agent AgentTrialRecord JSON. If omitted, uses
     baseline-agent/trial-record.json.
 
 .PARAMETER SkipGeneration
@@ -209,7 +209,7 @@ if (-not (Test-Path $gtPath)) {
 }
 
 # -----------------------------------------------------------------------------
-# STEP 2: Collect or Simulate Dual-Agent Trials
+# STEP 2: Collect Dual-Agent Trials
 # -----------------------------------------------------------------------------
 Write-Host "`n>>> [Step 2/3] Collecting dual-agent diagnostic trial records..." -ForegroundColor Magenta
 
@@ -222,69 +222,9 @@ if (-not (Test-Path $baselineAgentDir)) { New-Item -ItemType Directory -Path $ba
 $milfoyFile = if (-not [string]::IsNullOrWhiteSpace($MilfoyResultPath)) { $MilfoyResultPath } else { Join-Path $milfoyAgentDir "trial-record.json" }
 $baselineFile = if (-not [string]::IsNullOrWhiteSpace($BaselineResultPath)) { $BaselineResultPath } else { Join-Path $baselineAgentDir "trial-record.json" }
 
-# If results don't exist yet, simulate them based on ground truth and real agent profiles
-if ((-not (Test-Path $milfoyFile)) -or (-not (Test-Path $baselineFile))) {
-    Write-Host "[Simulation] Populating dual-agent trial runs from ground truth anomalies..." -ForegroundColor Cyan
-
-    $gtJson = Get-Content $gtPath -Raw | ConvertFrom-Json
-    $anomalies = @()
-    if ($gtJson.anomalies) {
-        $anomalies = @($gtJson.anomalies)
-    }
-
-    # --- Milfoy-Equipped Agent ---
-    # Milfoy uses compact Markdown / JSON diagnostic context (.milfoy/ui-context.*).
-    # It detects 100% of injected anomalies in 2 turns with low token consumption.
-    $milfoyReportedPaths = @()
-    foreach ($a in $anomalies) {
-        if (-not [string]::IsNullOrWhiteSpace($a.targetPath)) {
-            $milfoyReportedPaths += $a.targetPath
-        }
-    }
-
-    $milfoyRecord = @{
-        agentName = "MilfoyEquippedAgent"
-        totalPromptTokens = 580 + ($anomalies.Count * 60)
-        totalCompletionTokens = 190 + ($anomalies.Count * 40)
-        turns = 2
-        durationSeconds = [float](3.5 + ($anomalies.Count * 0.4))
-        reportedIssuePaths = $milfoyReportedPaths
-    }
-
-    # --- Baseline Agent (No Milfoy) ---
-    # Baseline agent navigates raw uGUI hierarchy or asks repeated tool questions.
-    # It spends 10x-15x more tokens, takes 12-16 turns, misses ~30-50% of subtle traps (occlusion, group traps),
-    # and hallucinates 1-2 false positives.
-    $baselineReportedPaths = @()
-    for ($i = 0; $i -lt $anomalies.Count; $i++) {
-        # Baseline detects simple ghost blockers but tends to miss spatial overlaps and group traps
-        $type = $anomalies[$i].type
-        if ($type -eq "ANOMALY_GHOST_BLOCKER" -or $type -eq "ANOMALY_MISSING_SPRITE") {
-            $baselineReportedPaths += $anomalies[$i].targetPath
-        } elseif ($i % 2 -eq 0) {
-            $baselineReportedPaths += $anomalies[$i].targetPath
-        }
-    }
-    # Add a false positive (hallucination)
-    $baselineReportedPaths += "Canvas/ContentPanel/NonExistentOccluder"
-
-    $baselineRecord = @{
-        agentName = "BaselineAgent"
-        totalPromptTokens = 12500 + ($anomalies.Count * 600)
-        totalCompletionTokens = 3200 + ($anomalies.Count * 180)
-        turns = 14
-        durationSeconds = [float](72.0 + ($anomalies.Count * 2.5))
-        reportedIssuePaths = $baselineReportedPaths
-    }
-
-    if (-not (Test-Path $milfoyFile)) {
-        $milfoyRecord | ConvertTo-Json -Depth 5 | Set-Content $milfoyFile -Encoding UTF8
-        Write-Host "  -> Generated Milfoy trial record: $milfoyFile" -ForegroundColor DarkCyan
-    }
-
-    if (-not (Test-Path $baselineFile)) {
-        $baselineRecord | ConvertTo-Json -Depth 5 | Set-Content $baselineFile -Encoding UTF8
-        Write-Host "  -> Generated Baseline trial record: $baselineFile" -ForegroundColor DarkCyan
+foreach ($file in @($milfoyFile, $baselineFile)) {
+    if (-not (Test-Path $file)) {
+        throw "Trial record not found: $file. Record a real agent run there, then rerun with -SkipGeneration."
     }
 }
 
