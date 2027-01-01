@@ -34,7 +34,7 @@ Whenever you save a scene in Unity, Milfoy writes hierarchy bounds, raycast bloc
 
 ## 🧪 Benchmark Status
 
-Earlier versions of this page reported token, time and accuracy gains. Those figures were simulated and have been withdrawn. The replacement benchmark verifies defects with replayed clicks and records real agent runs; it has no published results yet. See [the benchmark protocol](https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md).
+Earlier versions of this page reported token, time and accuracy gains. Those figures were simulated and have been withdrawn. The replacement benchmark verifies defects with replayed clicks and records real agent runs. So far only the analyzer has been measured: on 40 synthetic scenes it found all 80 confirmed defects but also raised 295 false alarms (21.3% precision). No agent comparison has been published. See [the results and protocol](https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md).
 
 ---
 

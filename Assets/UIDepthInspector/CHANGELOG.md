@@ -54,6 +54,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [0.1.0] - 2026-09-19
 
+> **Withdrawn (2027-01-01):** the token reduction and precision/recall figures below came from a simulation, not agent
+> runs. The idle overhead, zero-allocation and "<300 tokens" claims were never backed by recorded measurements. See
+> [the benchmark page](https://github.com/Canka76/milfoy-ui/blob/main/docs/BENCHMARK_RESULTS.md).
+
 ### Added
 - **Interactive 3D Exploded Viewport**:
   - Projects flat 2D uGUI Canvases into an interactive 3D layered scene using `PreviewRenderUtility`.
