@@ -695,8 +695,9 @@ namespace UIDepthInspector.Editor.Tests
                 string md = File.ReadAllText(UIAIContextAutoExporter.ActiveContextMarkdown);
                 string json = File.ReadAllText(UIAIContextAutoExporter.ActiveContextJson);
 
-                if (!md.Contains("AutoExportCanvas") || !md.Contains("GhostImage"))
-                    throw new System.Exception("Expected markdown to contain canvas and element names");
+                // The header names one root canvas, which may belong to the open scene.
+                if (!md.Contains("GhostImage (Image) [GHOST_BLOCKER]"))
+                    throw new System.Exception("Expected markdown to flag GhostImage as a ghost blocker");
                 if (!json.Contains("GhostImage") || !json.Contains("GHOST_BLOCKER"))
                     throw new System.Exception("Expected json to contain GhostImage and GHOST_BLOCKER");
             }

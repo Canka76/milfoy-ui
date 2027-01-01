@@ -369,8 +369,8 @@ namespace UIDepthInspector.Tests.Editor
             string md = File.ReadAllText(UIAIContextAutoExporter.ActiveContextMarkdown);
             string json = File.ReadAllText(UIAIContextAutoExporter.ActiveContextJson);
 
-            Assert.IsTrue(md.Contains("TestCanvas"));
-            Assert.IsTrue(md.Contains("GhostImage"));
+            // The header names one root canvas, which may belong to the open scene.
+            Assert.IsTrue(md.Contains("GhostImage (Image) [GHOST_BLOCKER]"));
             Assert.IsTrue(json.Contains("GhostImage"));
             Assert.IsTrue(json.Contains("GHOST_BLOCKER"));
         }
