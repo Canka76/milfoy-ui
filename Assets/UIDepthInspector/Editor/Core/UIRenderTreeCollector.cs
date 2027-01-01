@@ -12,6 +12,7 @@ namespace UIDepthInspector.Editor.Core
         static readonly List<(int sortKey, int sortOrder, Canvas canvas)> s_SortedRoots = new();
         static readonly List<(int sortKey, int sortOrder, Transform root, int insertIndex)> s_DeferredSubtrees = new();
         static readonly List<UIElementEntry> s_DeferredEntries = new();
+        static readonly Vector3[] s_Corners = new Vector3[4];
 
         /// <summary>
         /// Collect from all loaded scenes or optionally scoped to specific root canvases.
@@ -140,14 +141,15 @@ namespace UIDepthInspector.Editor.Core
                 Rect worldRect = Rect.zero;
                 if (rt != null)
                 {
-                    var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(rt);
-                    var center = rt.TransformPoint(bounds.center);
-                    worldRect = new Rect(
-                        center.x - bounds.extents.x,
-                        center.y - bounds.extents.y,
-                        bounds.size.x,
-                        bounds.size.y
-                    );
+                    // The graphic's own rect, as the raycaster tests it, including canvas scale.
+                    rt.GetWorldCorners(s_Corners);
+                    Vector3 min = s_Corners[0], max = s_Corners[0];
+                    for (int i = 1; i < 4; i++)
+                    {
+                        min = Vector3.Min(min, s_Corners[i]);
+                        max = Vector3.Max(max, s_Corners[i]);
+                    }
+                    worldRect = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
                 }
 
                 float effectiveAlpha = graphic.color.a * cumulativeAlpha;
@@ -166,6 +168,7 @@ namespace UIDepthInspector.Editor.Core
                     IsActive = current.gameObject.activeInHierarchy,
                     RaycastTarget = graphic.raycastTarget,
                     EffectiveAlpha = effectiveAlpha,
+                    GroupAlpha = cumulativeAlpha,
                     BlocksRaycasts = cumulativeBlocksRaycasts,
                     WorldRect = worldRect,
                     CanvasRenderMode = rootCanvas.renderMode,
